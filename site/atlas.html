@@ -1,0 +1,15 @@
+<!doctype html><html lang="pl"><meta charset="utf-8"><title>Ćjernawik: atlas</title>
+<style>body{margin:0;background:#fbfcf8;font:15px "Playpen Sans",sans-serif;color:#14141c;display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr))}figure{margin:0;text-align:center;padding:4px 0 10px}canvas{width:180px;height:180px;display:block;margin:auto}</style>
+<body><script type="module">
+import { ANIMALS } from "./animals.js";
+import { PROPS } from "./props.js";
+import { spawnWord, breed } from "./words.js"; import { grow, paint } from "./creature.js";
+const words = ["łorpilada", "ruguwo", "ruguwisko", "ruguwuś", "hechoesu", "hechoeguwo", "gichwezeo", "zbyczejifi", "mulamaźoita", "tyłieko", ...Array.from({ length: 14 }, spawnWord)];
+if (location.search === "?animal") { const seen = {}; for (let i = 0; i < 4000 && Object.keys(seen).length < ANIMALS.length; i++) { const w = spawnWord(); seen[grow(w, "animal").animal.face.animal] ??= w; } words.length = 0; words.push(...Object.values(seen), "łorpilada", "gichwezeo", "gichwegu", "hechoesu", "ruguwo", "ruguwisko", ...Array.from({ length: 6 }, spawnWord)); }
+if (location.search === "?props") {
+  // Every prop once, each on an animal that wears nothing else.
+  words.length = 0;
+  for (const [place, names] of Object.entries(PROPS)) for (const name of names) { const c = grow(spawnWord(), "animal"), f = document.createElement("figure"); c.animal.worn = { [place]: name }; paint(c, 360, { phase: 5, stride: .3, open: .2, look: [.3, .2] }); f.append(c.canvas, `${place}: ${name}`); document.body.append(f); }
+}
+for (const w of words) { const c = grow(w, location.search.slice(1) || "normal"), f = document.createElement("figure"); paint(c, 360, { phase: 5, stride: .3, open: location.hash === "#open" ? .8 : 0, look: [.3, .2] }); f.append(c.canvas, w); document.body.append(f); }
+</script></body></html>

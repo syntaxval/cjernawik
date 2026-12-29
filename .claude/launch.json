@@ -1,0 +1,1 @@
+{"version":"0.0.1","configurations":[{"name":"cjernawik","runtimeExecutable":"node","runtimeArgs":["node_modules/wrangler/bin/wrangler.js","dev","--port","4173"],"port":4173}]}

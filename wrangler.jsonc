@@ -1,0 +1,10 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "cjernawik",
+  "main": "worker/index.js",
+  "compatibility_date": "2026-08-15",
+  "assets": { "directory": "site", "run_worker_first": ["/api/*"] },
+  // The real id comes from `wrangler d1 create cjernawik`, when this goes online.
+  "d1_databases": [{ "binding": "DB", "database_name": "cjernawik", "database_id": "local-only", "migrations_dir": "migrations" }],
+  "ratelimits": [{ "name": "WRITES", "namespace_id": "4021", "simple": { "limit": 40, "period": 60 } }]
+}

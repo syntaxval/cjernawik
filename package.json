@@ -1,0 +1,10 @@
+{
+  "name": "cjernawik",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "db:local": "wrangler d1 migrations apply cjernawik --local",
+    "dev": "wrangler dev --port 4173"
+  },
+  "devDependencies": { "wrangler": "^4.177.0" }
+}

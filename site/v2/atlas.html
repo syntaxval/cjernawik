@@ -1,0 +1,7 @@
+<!doctype html><html lang="pl"><meta charset="utf-8"><title>Kleksy: atlas</title>
+<style>body{margin:0;background:#fbfcf8;font:15px "Playpen Sans",sans-serif;color:#14141c;display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr))}figure{margin:0;text-align:center;padding:4px 0 10px}canvas{width:180px;height:180px;display:block;margin:auto}</style>
+<body><script type="module">
+import { spawnWord, breed } from "./words.js"; import { grow, paint } from "./creature.js";
+const words = ["łorpilada", "ruguwo", "ruguwisko", "ruguwuś", "hechoesu", "hechoeguwo", "gichwezeo", "zbyczejifi", "mulamaźoita", "tyłieko", ...Array.from({ length: 14 }, spawnWord)];
+for (const w of words) { const c = grow(w, location.search === "?weird"), f = document.createElement("figure"); paint(c, 360, { phase: 1, stride: .3, open: 0, look: [.3, .2] }); f.append(c.canvas, w); document.body.append(f); }
+</script></body></html>

@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kleksy</title>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Playpen+Sans:wght@400;600;700&family=Playwrite+PL:wght@400&display=swap">
+<style>
+:root{--ink:#14141c;--blue:#1d31a8;--red:#b81c3a}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden}
+body{font-family:"Playpen Sans",sans-serif;color:var(--ink);background-color:#fbfcf8;
+ background-image:linear-gradient(90deg,transparent 71px,#e58a9a 71px,#e58a9a 72.5px,transparent 72.5px),linear-gradient(#cfdcee 1px,transparent 1px),linear-gradient(90deg,#cfdcee 1px,transparent 1px);background-size:100% 100%,24px 24px,24px 24px;touch-action:manipulation}
+canvas{position:absolute;inset:0;width:100%;height:100%}
+.words{position:absolute;left:0;right:0;text-align:center;pointer-events:none;padding:0 16px}
+#name{font-size:clamp(34px,6.4vw,76px);font-weight:700;line-height:1.3}
+#note{margin-top:.5em;font-size:clamp(14px,1.6vw,18px);line-height:1.8;color:#3c3f52}
+#vote{position:absolute;left:0;right:0;display:flex;justify-content:center;gap:20px;visibility:hidden}
+button{font:inherit;font-size:20px;line-height:1.5;padding:10px 26px;background:#fbfcf8;cursor:pointer;border:2.5px solid;border-radius:46% 54% 50% 50%/60% 52% 48% 40%}
+button:hover{background:currentColor}button:hover span{color:#fbfcf8}
+button:focus-visible{outline:3px solid var(--ink);outline-offset:4px}
+#yes{color:var(--blue)}#no{color:var(--red)}
+#start{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:20px;text-align:center;padding:130px 24px 30vh}
+#start h1{font-family:"Playwrite PL",cursive;font-size:clamp(56px,11vw,130px);font-weight:400;line-height:1.4;margin:0}
+#start p{margin:0;font-size:17px;line-height:2}#start button{color:var(--blue)}
+#take{position:absolute;left:50%;translate:-50% 0;color:#0b6b55}
+#take[hidden]{display:none}
+#tape{position:absolute;top:0;left:0;right:0;height:124px;background:#22232e;display:flex;align-items:center;gap:10px;padding:0 14px}
+#tape::before,#tape::after{content:"";position:absolute;left:0;right:0;height:7px;background:repeating-linear-gradient(90deg,transparent 0 9px,#fbfcf8 9px 19px,transparent 19px 28px);pointer-events:none}
+#tape::before{top:5px}#tape::after{bottom:5px}
+#film{flex:1;min-width:0;display:flex;gap:6px;list-style:none;margin:0;padding:0;overflow-x:auto;scrollbar-width:none;position:relative}
+#film li{flex:none}#film li:first-child{margin-left:auto}
+#tape button{border:0;border-radius:5px;padding:0;line-height:1.2}
+#film button{height:88px;min-width:88px;padding:0 9px 5px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;color:var(--ink);background:#c9cdd8}
+#film button:hover{background:#e6e9f0}#film button:hover span{color:inherit}
+#film button[aria-current]{background:#fbfcf8;box-shadow:inset 0 0 0 3px #e8a200}
+#film canvas{position:static;width:62px;height:62px}
+#film span{font-size:15px;font-weight:700}
+#film .kept span{text-decoration:underline 3px #1d9a78;text-underline-offset:3px}
+#tape .key{flex:none;width:44px;height:52px;background:#3a3c4c;color:#fbfcf8;display:grid;place-items:center}
+#tape .key:hover{background:#565970}
+#tape button:focus-visible{outline:3px solid #e8a200;outline-offset:2px}
+.key svg{width:20px;height:20px;fill:currentColor}
+#play .go,#play.stopped .halt{display:none}#play.stopped .go{display:block}
+#weird{position:absolute;top:136px;right:16px;font-size:16px;padding:6px 18px;color:#5b2a86}
+@media(max-height:700px){#tape{height:104px}#film button{height:74px}#film canvas{width:48px;height:48px}#weird{top:112px}}
+#start[hidden]{display:none}
+</style>
+</head>
+<body>
+<canvas id="page" aria-label="Kleksy biegają po kartce"></canvas>
+<div class="words" id="words" aria-live="polite"><div id="name"></div><div id="note"></div></div>
+<nav id="tape" aria-label="Taśma">
+<button class="key" id="back" aria-label="Poprzedni"><svg viewBox="0 0 20 20"><path d="M10 2v7l8-7v16l-8-7v7L1 10z"/></svg></button>
+<ol id="film"></ol>
+<button class="key" id="play"><svg class="halt" viewBox="0 0 20 20"><path d="M3 2h5v16H3zM12 2h5v16h-5z"/></svg><svg class="go" viewBox="0 0 20 20"><path d="M4 1l14 9-14 9z"/></svg></button>
+<button class="key" id="ahead" aria-label="Następny"><svg viewBox="0 0 20 20"><path d="M10 2v7L2 2v16l8-7v7l9-8z"/></svg></button>
+</nav>
+<button id="take" hidden><span>Do słoika</span></button>
+<div id="vote"><button id="yes"><span>Warto!</span></button><button id="no"><span>Szkoda czasu</span></button></div>
+<div id="start"><h1>Kleksy</h1><p>Biegną. Przedstawiają się. Złap je do słoika.</p><button id="go"><span>Wpuść je</span></button></div>
+<button id="weird"></button>
+<script type="module" src="game.js"></script>
+</body>
+</html>

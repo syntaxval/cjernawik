@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kleksy</title>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Playpen+Sans:wght@400;600;700&family=Playwrite+PL:wght@400&display=swap">
+<style>
+:root{--ink:#14141c;--blue:#1d31a8;--red:#b81c3a}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden}
+body{font-family:"Playpen Sans",sans-serif;color:var(--ink);background-color:#fbfcf8;
+ background-image:linear-gradient(90deg,transparent 71px,#e58a9a 71px,#e58a9a 72.5px,transparent 72.5px),linear-gradient(#cfdcee 1px,transparent 1px),linear-gradient(90deg,#cfdcee 1px,transparent 1px);background-size:100% 100%,24px 24px,24px 24px;touch-action:manipulation}
+canvas{position:absolute;inset:0;width:100%;height:100%}
+.words{position:absolute;left:0;right:0;text-align:center;pointer-events:none;padding:0 16px}
+#name{font-size:clamp(34px,6.4vw,76px);font-weight:700;line-height:1.3}
+#note{margin-top:.5em;font-size:clamp(14px,1.6vw,18px);line-height:1.8;color:#3c3f52}
+.signed #name{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.signed #note{margin:0;font-weight:600}
+#vote{position:absolute;left:0;right:0;display:flex;justify-content:center;gap:20px;visibility:hidden}
+button{font:inherit;font-size:20px;line-height:1.5;padding:10px 26px;background:#fbfcf8;cursor:pointer;border:2.5px solid;border-radius:46% 54% 50% 50%/60% 52% 48% 40%}
+#breed:hover{background:#fbe3e7}#weird:hover{background:#ece4f6}button:hover{background:currentColor}button:hover span{color:#fbfcf8}
+button:focus-visible{outline:3px solid var(--ink);outline-offset:4px}
+#yes{color:var(--blue)}#no{color:var(--red)}
+#start{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:20px;text-align:center;padding:130px 24px 30vh}
+#start h1{font-family:"Playwrite PL",cursive;font-size:clamp(56px,11vw,130px);font-weight:400;line-height:1.4;margin:0}
+#start p{margin:0;font-size:17px;line-height:2}#start button{color:var(--blue)}
+#deeds{position:absolute;left:0;right:0;display:flex;justify-content:center;gap:16px;pointer-events:none}
+#deeds button{pointer-events:auto}
+[hidden]{display:none!important}
+#take{color:#0b6b55}#forever{color:#8f5a00}
+#gallery{position:absolute;top:136px;left:112px;font-size:16px;padding:6px 18px;color:#8f5a00}
+#gallery:hover{background:#f8ecd2}
+#hall-count:not(:empty){margin-left:8px;font-weight:700}
+#flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none}
+.oval{display:block;width:var(--w,150px);aspect-ratio:5/6;border-radius:50%;overflow:hidden;background:#fbf6e6;border:calc(var(--w,150px)*.045) solid #d9a531;outline:2px solid #8c6414;outline-offset:-2px}
+.oval{display:grid;place-items:center}
+.oval canvas{position:static;width:calc(100%*var(--zoom));height:auto;aspect-ratio:1;margin:0 -50%}
+.hanging{--w:min(300px,60vw);position:absolute;left:50%;text-align:center}
+.hanging b{position:absolute;bottom:-16px;left:50%;translate:-50% 0;background:#d9a531;color:#2b1d00;padding:4px 16px;font-size:20px;white-space:nowrap}
+#hall{position:absolute;inset:0;overflow-y:auto;background:#1f4a3d;color:#f4f3e8;border:16px solid #a9743c;padding:24px clamp(16px,4vw,56px) 64px}
+#hall h1{font:400 clamp(38px,6vw,72px)/1.5 "Playwrite PL",cursive;margin:0;text-align:center}
+#hall-note{min-height:1.6em;text-align:center;margin:0 0 8px;color:#ffd98a}
+#hall button{color:inherit;background:none}
+#hall button:hover{background:#2f6354}#hall button:hover span{color:inherit}
+#hall button:focus-visible{outline-color:#ffd98a}
+.orders{display:flex;flex-wrap:wrap;justify-content:center;gap:12px;margin-bottom:28px}
+.orders button{font-size:16px;padding:7px 20px;border-color:transparent}
+.orders button[aria-pressed=true]{border-color:#ffd98a}
+#leave{position:sticky;top:0;float:left;margin-right:-110px;z-index:1;font-size:16px;padding:7px 18px;background:#1f4a3d!important}
+#hall-empty{text-align:center;font-size:20px;line-height:1.8;padding:8vh 0}
+#board{list-style:none;margin:0 auto;padding:0;max-width:1180px;display:grid;grid-template-columns:repeat(auto-fill,minmax(176px,1fr));gap:36px 16px;justify-items:center;align-items:end}
+.card{display:flex;flex-direction:column;align-items:center;text-align:center;min-width:0;max-width:100%}
+.card .photo{border:0;padding:4px;border-radius:50%}
+.card strong{font-size:22px;line-height:1.3;margin-top:8px;overflow-wrap:anywhere}
+.meta{font-size:14px;line-height:1.5;color:#b9d2c6}
+.star{--w:clamp(130px,21vw,190px)}.star strong{font-size:27px}
+.star1{--w:clamp(170px,28vw,250px);order:2}.star1 strong{font-size:38px}.star2{order:1}.star3{order:3}
+#podium{list-style:none;margin:0 auto 44px;padding:0;display:flex;flex-wrap:wrap;justify-content:center;align-items:flex-end;gap:28px clamp(12px,3vw,36px)}
+#podium:empty{display:none}
+@media(max-width:620px){.star1,.star2,.star3{order:0}}
+.lit .oval{box-shadow:0 0 0 8px #ffd98a}
+.votes{display:flex;align-items:center;gap:4px;margin-top:4px}
+.votes button{border:0;border-radius:8px;padding:0;min-width:40px;height:40px;display:grid;place-items:center;font-size:14px}
+.votes b{min-width:26px;font-size:18px}
+.votes svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round}
+.votes [aria-pressed=true] svg{fill:#ffd98a;stroke:#ffd98a}
+.votes .link{padding:0 8px;color:#b9d2c6}
+#breed{position:absolute;white-space:nowrap;translate:-100% 0;font-size:16px;padding:7px 20px;color:#b81c3a}
+#tape{position:absolute;top:0;left:0;right:0;height:124px;background:#22232e;display:flex;align-items:center;gap:10px;padding:0 14px}
+#tape::before,#tape::after{content:"";position:absolute;left:0;right:0;height:7px;background:repeating-linear-gradient(90deg,transparent 0 9px,#fbfcf8 9px 19px,transparent 19px 28px);pointer-events:none}
+#tape::before{top:5px}#tape::after{bottom:5px}
+#film{flex:1;min-width:0;display:flex;gap:6px;list-style:none;margin:0;padding:0;overflow-x:auto;scrollbar-width:none;position:relative}
+#film li{flex:none}#film li:first-child{margin-left:auto}
+#tape button{border:0;border-radius:5px;padding:0;line-height:1.2}
+#film button{height:88px;min-width:88px;padding:0 9px 5px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;color:var(--ink);background:#c9cdd8}
+#film button:hover{background:#e6e9f0}#film button:hover span{color:inherit}
+#film button[aria-current]{background:#fbfcf8;box-shadow:inset 0 0 0 3px #e8a200}
+#film canvas{position:static;width:62px;height:62px}
+#film span{font-size:15px;font-weight:700}
+#film .kept span{text-decoration:underline 3px #1d9a78;text-underline-offset:3px}
+#tape .key{flex:none;width:44px;height:52px;background:#3a3c4c;color:#fbfcf8;display:grid;place-items:center}
+#tape .key:hover{background:#565970}
+#tape button:focus-visible{outline:3px solid #e8a200;outline-offset:2px}
+.key svg{width:20px;height:20px;fill:currentColor}
+#play .go,#play.stopped .halt{display:none}#play.stopped .go{display:block}
+#corner{position:absolute;top:136px;right:16px;display:flex;gap:8px}
+#weird{font-size:16px;padding:6px 18px;color:#5b2a86}
+.mute{display:flex;align-items:center;gap:8px;font-size:16px;padding:6px 16px}.mute i{font-style:normal}
+.mute svg{width:24px;height:20px;flex:none}.mute .horn{fill:currentColor}.mute .waves,.mute .cross{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+.mute[aria-pressed=false] .waves,.mute[aria-pressed=true] .cross{display:none}.mute[aria-pressed=false]{opacity:.8}
+#mute{color:#0b6e58}#mute:hover{background:#dcefe8}
+#hall-mute{position:sticky;top:0;float:right;margin-left:-190px;z-index:1;padding:7px 16px;background:#1f4a3d!important}
+@media(max-height:700px){#tape{height:104px}#film button{height:74px}#film canvas{width:48px;height:48px}#corner,#gallery{top:112px}}
+@media(max-width:560px){#gallery{left:16px}#mute{padding:6px 10px}#mute i{display:none}#hall h1{padding-top:44px}}
+#start[hidden]{display:none}
+</style>
+</head>
+<body>
+<canvas id="page" aria-label="Kleksy biegają po kartce"></canvas>
+<div class="words" id="words" aria-live="polite"><div id="name"></div><div id="note"></div></div>
+<nav id="tape" aria-label="Taśma">
+<button class="key" id="back" aria-label="Poprzedni"><svg viewBox="0 0 20 20"><path d="M10 2v7l8-7v16l-8-7v7L1 10z"/></svg></button>
+<ol id="film"></ol>
+<button class="key" id="play"><svg class="halt" viewBox="0 0 20 20"><path d="M3 2h5v16H3zM12 2h5v16h-5z"/></svg><svg class="go" viewBox="0 0 20 20"><path d="M4 1l14 9-14 9z"/></svg></button>
+<button class="key" id="ahead" aria-label="Następny"><svg viewBox="0 0 20 20"><path d="M10 2v7L2 2v16l8-7v7l9-8z"/></svg></button>
+</nav>
+<div id="deeds"><button id="take" hidden><span>Do słoika</span></button><button id="forever" hidden><span>Na wieki!</span></button></div>
+<button id="gallery">Galeria sław<b id="hall-count"></b></button>
+<button id="breed"></button>
+<div id="vote"><button id="yes"><span>Warto!</span></button><button id="no"><span>Szkoda czasu</span></button></div>
+<div id="start"><h1>Kleksy</h1><p>Biegną. Przedstawiają się. Złap je do słoika.</p><button id="go"><span>Wpuść je</span></button></div>
+<div id="corner"><button class="mute" id="mute"><svg viewBox="0 0 24 20" aria-hidden="true"><path class="horn" d="M2 7h4l6-5v16l-6-5H2z"/><path class="waves" d="M15 6q3 4 0 8M18 3q5.5 7 0 14"/><path class="cross" d="M15.5 7l6 6M21.5 7l-6 6"/></svg><i></i></button><button id="weird"></button></div>
+<div id="flash"></div>
+<section id="hall" aria-label="Galeria sław" hidden>
+<button id="leave">Wróć</button>
+<button class="mute" id="hall-mute"><svg viewBox="0 0 24 20" aria-hidden="true"><path class="horn" d="M2 7h4l6-5v16l-6-5H2z"/><path class="waves" d="M15 6q3 4 0 8M18 3q5.5 7 0 14"/><path class="cross" d="M15.5 7l6 6M21.5 7l-6 6"/></svg><i></i></button>
+<h1>Galeria sław</h1>
+<p id="hall-note" aria-live="polite"></p>
+<div class="orders"><button id="best">najlepsze</button><button id="newest">najnowsze</button></div>
+<p id="hall-empty" hidden>Pusto. Nikt jeszcze nie zasłużył.<br>Pod słowem jest przycisk „Na wieki!”.</p>
+<ul id="podium"></ul>
+<ul id="board"></ul>
+</section>
+<script type="module" src="game.js"></script>
+</body>
+</html>
