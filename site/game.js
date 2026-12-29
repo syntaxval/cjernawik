@@ -1,20 +1,26 @@
-import { spawnWord, breed } from "./words.js";
+import { openTaste } from "./taste.js";
+import { openWorld, SIZE } from "./world.js";
 import { grow, paint } from "./creature.js";
-import { childLook, level, ERAS, FIRSTS } from "./evolution.js";
+import { level, ERAS, FIRSTS } from "./evolution.js";
 import { DAY, date, darkness, drawSky } from "./sky.js";
 import { showWord } from "./letters.js";
 import { reach, boardSize, drawHolder, drawBoard } from "./sign.js";
 import { call, speakers, letThemSpeak } from "./noises.js";
+import { WEAPONS, pickWeapon, drawHand, drawBomb, drawRemains, explode, whoosh, hiss, bang } from "./boom.js";
+import { drawCarpet, drawCrown, throwConfetti, drawConfetti, topOf, beat, boing } from "./parade.js";
+import { poem } from "./poem.js";
 import { hall, portrait } from "./hall.js";
 
 const $ = (id) => document.getElementById(id);
-const canvas = $("page"), g = canvas.getContext("2d");
+const canvas = $("page");
+let g = canvas.getContext("2d"); // another one for a moment, when a creature is photographed before it blows up
 const pick = (list) => list[Math.floor(Math.random() * list.length)];
 const between = (a, b) => a + Math.random() * (b - a);
 const ease = (t) => 1 - (1 - t) ** 3;
+const isCalm = matchMedia("(prefers-reduced-motion: reduce)");
 const JAR_LIMIT = 8;
 const SAVE = "cjernawik-jar", SAVE_TAPE = "cjernawik-tape", SAVE_PARENTS = "cjernawik-parents", SAVE_SOUND = "cjernawik-sound";
-const SAVE_LOOKS = "cjernawik-looks", SAVE_TIME = "cjernawik-time";
+const SAVE_LOOKS = "cjernawik-looks", SAVE_TIME = "cjernawik-time", SAVE_WORLD = "cjernawik-world", SAVE_TASTE = "cjernawik-taste";
 // The game used to be called Kleksy. Its jar and tape move in, and the old versions keep their own.
 try { for (const key of [SAVE, SAVE_TAPE, SAVE_PARENTS, SAVE_SOUND]) { const old = localStorage.getItem(key.replace("cjernawik", "kleksy")); if (old !== null && localStorage.getItem(key) === null) localStorage.setItem(key, old); } } catch {}
 const TAPE_LIMIT = 60;
@@ -25,33 +31,38 @@ const RUN_IN = [900, 1250], SNEAK_OUT = [70, 115];
 // What each word grew into. Words that are not here are wild, so they are the simplest kind.
 let looks = {};
 try { looks = JSON.parse(localStorage.getItem(SAVE_LOOKS)) ?? {}; } catch {}
-const lookOf = (word) => looks[word] ?? "normal";
+const lookOf = (word) => world?.look(word) ?? looks[word] ?? "normal";
 function rememberLook(word, look) {
   looks[word] = look;
   // Only words that can still come back are worth keeping.
-  looks = Object.fromEntries(Object.entries(looks).filter(([w]) => w === word || isInJar(w) || tape.includes(w)));
+  looks = Object.fromEntries(Object.entries(looks).filter(([w]) => w === word || tape.includes(w)));
   try { localStorage.setItem(SAVE_LOOKS, JSON.stringify(looks)); } catch {}
 }
 
 // --- the calendar ---
-// It counts only while the game runs. `era` is the highest kind that was ever born.
+// It counts only while the game runs. `era` is the kind that more than half of the world has reached, and it never goes back.
 let age = 0, era = 0, savedAt = 0;
 try { const saved = JSON.parse(localStorage.getItem(SAVE_TIME)); if (Number.isFinite(saved?.age)) { age = savedAt = saved.age; era = ERAS[saved.era] ? saved.era : 0; } } catch {}
 function saveTime() { savedAt = age; try { localStorage.setItem(SAVE_TIME, JSON.stringify({ age, era })); } catch {} }
 let shownDate;
 function showDate() {
-  const { day, weekday } = date(age), text = `${day} ${era}`;
+  const { day, weekday } = date(age), next = Math.min(era + 1, ERAS.length - 1), many = world.count(next), text = `${day} ${era} ${many}`;
   drawSky($("sky"), age);
   const dark = darkness(age), mix = (from, to) => Math.round(from + (to - from) * dark);
   document.body.style.backgroundColor = `rgb(${mix(251, 221)} ${mix(252, 226)} ${mix(248, 243)})`;
   $("calendar").classList.toggle("paused", winding !== null);
   if (text === shownDate) return;
   $("day").textContent = `Dzień ${day}`; $("weekday").textContent = `, ${weekday}`; $("era").textContent = ERAS[era].name; $("era").title = ERAS[era].latin;
-  if (shownDate) $("day").animate([{ transform: "none" }, { transform: "scale(1.35) rotate(-5deg)" }, { transform: "none" }], 400);
+  $("many").textContent = `${ERAS[next].kind} ${many}/${SIZE}`; $("progress").style.setProperty("--done", many / SIZE);
+  if (shownDate && shownDate.split(" ")[0] !== String(day)) $("day").animate([{ transform: "none" }, { transform: "scale(1.35) rotate(-5deg)" }, { transform: "none" }], 400);
   shownDate = text;
 }
 function passTime(dt) {
-  if (hasStarted && winding === null) age += dt;
+  if (hasStarted && winding === null && $("story").hidden) {
+    const wasNight = date(age).isNight;
+    age += dt;
+    if (!wasNight && date(age).isNight && !story && Math.random() < 0.5) mateAtNight();
+  }
   if (age - savedAt > 3) saveTime();
   showDate();
 }
@@ -76,7 +87,7 @@ const stage = (part) => { const top = $("tape").offsetHeight; return top + (shor
 const bigSize = () => Math.min(W * 0.55, (stage(1) - stage(0)) * 0.7, 420);
 
 /** The highest a board may go, and the ground that animals stand on. */
-const ceiling = () => $("tape").offsetHeight + 56, ground = () => shore() - 46;
+const ceiling = () => $("tape").offsetHeight + 72, ground = () => shore() - 46;
 /** Finds the size and place at which a creature fills the stage. An animal needs room for its board too. */
 function fit(a, widest = Math.min(W - (W > 560 ? 160 : 24), 820)) {
   if (!a.c.animal) { // It stands between the buttons and its word.
@@ -85,7 +96,7 @@ function fit(a, widest = Math.min(W - (W > 560 ? 160 : 24), 820)) {
   }
   const { top, foot } = reach(a.c), room = ground() - ceiling();
   let font = Math.min(68, Math.max(38, W * 0.075), room * 0.19);
-  font *= Math.min(1, widest / boardSize(a.word, font).w);
+  font *= Math.min(1, Math.min(widest, W > 560 ? widest : W - 128) / boardSize(a.word, font).w); // On a phone the board stays clear of the margin.
   const { w, h } = boardSize(a.word, font); // A wide board needs more room when it tilts.
   const unit = Math.min((room - h - w * 0.06) / (top + foot), widest / 2.1, 190);
   Object.assign(a, { font, top, foot, full: unit * 2.6 / a.c.size });
@@ -139,8 +150,8 @@ function say(a, isCut = () => false) {
 }
 
 function showDeeds() {
-  $("take").hidden = !named || !named.wild && !named.gone || isInJar(named.word);
-  $("forever").hidden = !named;
+  $("take").hidden = !named || named.honoured || !named.wild && !named.gone || isInJar(named.word) || world.isDead(named.word);
+  $("forever").hidden = !named || named.honoured || world.isBlasted(named.word) && !hall.has(named.word);
   $("forever").firstChild.textContent = named && hall.has(named.word) ? "Już w galerii" : "Na wieki!";
 }
 
@@ -220,11 +231,35 @@ async function dropInJar(a, seconds = 0.65) {
   settle(a);
 }
 
+/** It cannot wait to get in: two hops, a somersault and a splash. */
+async function leapInJar(a) {
+  a.swims = false; a.drops = true; a.stride = 0.6; a.speed = 16; a.pop = 1;
+  const isAway = jarOpen < 0.5, door = $("breed").getBoundingClientRect(), inside = jar.x + jar.w * between(0.25, 0.75), end = isAway ? 22 : jarScale(a);
+  const goal = isAway ? { x: door.left + 22, y: door.top + 12 } : { x: inside, y: jar.y + 26 }, from = { x: a.x, y: a.y, scale: a.scale }, way = Math.sign(goal.x - from.x) || 1;
+  a.facing = way; a.look = [way * 0.8, 0.3];
+  // It ducks, and then it goes.
+  await tween(0.14, (t) => { a.squash = 0.3 * ease(t); a.angle *= 1 - t; });
+  for (const [i, part] of [0.28, 0.55].entries()) {
+    const start = a.x, x = from.x + (goal.x - from.x) * part, small = a.scale, next = from.scale + (end - from.scale) * part * 0.8;
+    boing(audio, 1 + i * 0.35);
+    await tween(0.27, (t) => { a.x = start + (x - start) * t; a.scale = small + (next - small) * t; a.y = from.y - Math.sin(t * Math.PI) * 85; a.angle = way * Math.sin(t * Math.PI * 2) * 0.35; a.squash = 0.3 - 0.55 * Math.sin(t * Math.PI); });
+  }
+  boing(audio, 1.9);
+  const { x, y, scale } = a, high = Math.min(170, Math.max(60, Math.min(y, goal.y) - 40));
+  await tween(0.52, (t) => { a.x = x + (goal.x - x) * t; a.y = y + (goal.y - y) * t * t - Math.sin(t * Math.PI) * high; a.scale = scale + (end - scale) * t; a.angle = way * ease(t) * Math.PI * 4; a.squash = -0.12; });
+  a.squash = a.angle = 0;
+  splat(0.7);
+  for (let i = 0; i < (isAway ? 14 : 30); i++) spit.push({ x: goal.x + between(-1, 1) * (isAway ? 10 : 40), y: goal.y, vx: between(-1, 1) * (isAway ? 170 : 260), vy: -between(120, isAway ? 330 : 520), r: between(2, isAway ? 4 : 7), wait: 0, life: between(0.4, 0.9) });
+  if (isAway) { a.x = inside; a.y = jar.y + jar.h * 0.55; $("breed").animate([{ rotate: "0deg", scale: "1" }, { rotate: "-16deg", scale: "1.25 .85" }, { rotate: "13deg", scale: ".9 1.2" }, { rotate: "-7deg", scale: "1.05" }, { rotate: "0deg", scale: "1" }], 520); }
+  settle(a);
+}
+
 function openJar() { isJarWanted = true; keepOpen(4); }
 const keepOpen = (seconds) => { closeAt = Math.max(closeAt, now + seconds); };
 /** Slides the jar. Whoever is on stage makes room for it. */
 function moveJar(dt) {
-  if (queued || pair || meeting) isJarWanted = true;
+  if (meeting) isJarWanted = false; // The couple is out, so the stage is theirs.
+  else if (queued || pair) isJarWanted = true;
   else if (now > closeAt) isJarWanted = false;
   const next = Math.max(0, Math.min(1, jarOpen + (isJarWanted ? 2.2 : -1.8) * dt));
   if (next === jarOpen) return;
@@ -252,18 +287,17 @@ function swim(dt) {
 
 // --- one creature runs across ---
 async function run() {
-  // Wild words come straight from the original generator. Only children born in the jar are mixed.
-  const way = pick([-1, 1]), a = runner = actor(spawnWord(), { wild: true });
+  const way = pick([-1, 1]), a = runner = actor(nextVisitor(), { wild: true });
   const big = fit(a), small = a.c.animal ? big.scale * 0.66 : Math.min(170, bigSize() * 0.6);
   setLane(a, small);
   const edge = offPage(a);
   Object.assign(a, { x: way > 0 ? -edge : W + edge, y: a.lane ? between(...a.lane) : stage(between(0.3, 0.6)), scale: small, stride: 1, speed: 36, angle: way * Math.PI / 2, running: 1, facing: way });
-  const isCut = () => a.caught || winding !== null;
+  const isCut = () => a.caught || a.blown || winding !== null;
   await scuttle(a, way, W / 2 - way * 60, between(...RUN_IN) * Math.max(0.5, Math.min(1.2, W / 1200)), isCut);
   record(a.word);
   if (!isCut()) {
     const from = { x: a.x, y: a.y, angle: a.angle };
-    caption(a.word, "", a);
+    caption(a.word, family(a.word), a);
     const spoken = say(a, isCut);
     await tween(0.2, (t) => {
       const e = ease(t);
@@ -273,15 +307,19 @@ async function run() {
     if (!a.caught) Object.assign(a, fit(a)); // The jar may have moved meanwhile.
     await spoken;
     // Time to read the word aloud. Long words stay longer.
-    await until((gone) => isCut() || gone > 1.3 + a.word.length * 0.12);
+    await until((gone) => isCut() || !isHeld(a) && gone > 1.3 + a.word.length * 0.12);
   }
   if (a.caught) return caught(a);
+  if (a.blown) return wait(1.7); // A minute of silence, but shorter.
   leave(a, way);
   // The word stays on the page until the next creature says its own.
   // An animal takes its word along, so the next one waits until there is room.
   await until((gone) => isCut() || queued || (a.c.animal ? gone > 4.5 || a.gone || Math.abs(a.x - W / 2) > Math.min(W * 0.4, 420) : gone > 1.8));
+  if (a.blown) await wait(1.2);
 }
 
+/** Too scared to move, or too important. */
+const isHeld = (a) => a.doomed || a.honoured;
 /** Keeps the board below the buttons and the feet above the jar. */
 function setLane(a, scale) {
   if (!a.c.animal) { a.lane = undefined; return; }
@@ -297,6 +335,7 @@ function scuttle(a, way, goal, speed, isCut) {
   let heading = 0, pace = 1, change = 0, dots = 0;
   return until((_, dt) => {
     if (isCut()) return true;
+    if (isHeld(a)) return false;
     if (pair) dt *= 1200 / speed; // Whoever is still on stage clears off for the couple.
     if ((change -= dt) < 0) { change = between(0.08, 0.25); pace = between(0.6, 1.4); heading = between(-0.5, 0.5) + ((a.lane ? (a.lane[0] + a.lane[1]) / 2 : stage(0.42)) - a.y) / (stage(1) - stage(0)) * 0.9; tick(); }
     a.x += way * Math.cos(heading) * speed * pace * dt;
@@ -313,15 +352,17 @@ function leave(a, way) {
   Object.assign(a, { pop: 0, stride: 0.45, speed: isHurried ? 30 : 7, look: [-0.8 * way, 0.2], running: isHurried ? 1 : 0.35 });
   const next = a.c.animal ? big * 0.75 : Math.max(small * 1.1, big * 0.6), edge = offPage(a) + 20;
   if (a.c.animal) { if (!a.font) fit(a); setLane(a, next); }
-  tween(0.5, (t) => { if (!a.caught) a.scale = big + (next - big) * t; });
-  scuttle(a, way, way > 0 ? W + edge : -edge, isHurried ? 1100 : between(...SNEAK_OUT), () => a.caught).then(() => { if (a.caught) return caught(a); a.gone = true; actors.delete(a); if (a === named && a.c.animal && !$("note").textContent) $("note").textContent = a.word; });
+  tween(0.5, (t) => { if (!a.caught && !a.honoured) a.scale = big + (next - big) * t; });
+  scuttle(a, way, way > 0 ? W + edge : -edge, isHurried ? 1100 : between(...SNEAK_OUT), () => a.caught || a.blown).then(() => { if (a.caught) return caught(a); if (a.blown) return; a.gone = true; actors.delete(a); if (a === named && a.c.animal && ["", family(a.word)].includes($("note").textContent)) $("note").textContent = a.word; });
 }
 
 async function caught(a) {
-  a.wild = false; a.running = 0;
+  a.wild = a.doomed = false; a.running = 0;
+  judge(a.word, true);
+  if (!world.has(a.word)) { rememberLook(a.word, lookOf(a.word)); world.join(a.word, lookOf(a.word), busyWords()); saveWorld(); }
   if (a === named) caption(a.word, a.c.animal ? `${a.word} złapany!` : "złapany!", a);
   burst(a.x, a.y, a.c.inks[0], 18, 120); splat(1.4);
-  await dropInJar(a);
+  await leapInJar(a);
 }
 
 // --- the tape ---
@@ -336,6 +377,81 @@ function rememberParents(word, a, b) {
   parentsOf[word] = [a, b];
   parentsOf = Object.fromEntries(Object.entries(parentsOf).slice(-200));
   try { localStorage.setItem(SAVE_PARENTS, JSON.stringify(parentsOf)); } catch {}
+}
+
+// --- the world ---
+let taste;
+try { taste = openTaste(JSON.parse(localStorage.getItem(SAVE_TASTE))); } catch { taste = openTaste(); }
+function judge(word, isFunny, weight) { taste.judge(word, isFunny, weight); try { localStorage.setItem(SAVE_TASTE, JSON.stringify(taste.save())); } catch {} }
+let world;
+try { world = openWorld(JSON.parse(localStorage.getItem(SAVE_WORLD)), JSON.parse(localStorage.getItem(SAVE)) ?? [], undefined, taste); } catch { world = openWorld(null, [], undefined, taste); }
+if (world.isNew) { // Whoever was in the jar moves in, and the calendar starts from the first day.
+  let settlers = [];
+  try { settlers = JSON.parse(localStorage.getItem(SAVE)) ?? []; } catch {}
+  world = openWorld(null, settlers.filter((w) => typeof w === "string").slice(-JAR_LIMIT), (word) => looks[word] ?? "normal", taste);
+  age = 0; era = world.era(); saveTime(); saveWorld();
+}
+function saveWorld() { try { localStorage.setItem(SAVE_WORLD, JSON.stringify(world.save())); } catch {} }
+const family = (word) => parentsOf[word]?.join(" + ") ?? "";
+/** Whoever is on the page, in the jar or being looked at. They have no time for love. */
+const busyWords = () => [...inJar, ...actors, ...(named ? [named] : [])].map((a) => a.word);
+
+/** The parents make room for two babies. Says whether they are the first of their kind. */
+function haveBabies(a, b) {
+  const looksBefore = [a, b].map((w) => [w, lookOf(w)]), highest = Math.max(...world.people.map((p) => level(p.look))), { babies, look } = world.mate(a, b);
+  for (const [word, was] of [...looksBefore, ...babies.map((w) => [w, look])]) rememberLook(word, was);
+  for (const word of babies) rememberParents(word, a, b);
+  saveWorld();
+  return { babies, isFirst: level(look) > highest, step: level(look) };
+}
+function mateAtNight() {
+  const couple = world.couple(busyWords());
+  if (!couple) return;
+  const parents = couple.map((word) => ({ word, look: lookOf(word) })), { babies } = haveBabies(...couple);
+  story = { parents, babies: babies.map((word) => ({ word, look: lookOf(word) })) };
+}
+/** The night porter's poem about it, once the stage is free. Nobody new comes and the calendar stops until you have read it. */
+async function tellStory() {
+  const { parents, babies } = story, { title, stanzas } = poem(parents.map((p) => p.word), babies.map((p) => p.word));
+  const portraits = (people, size) => people.map(({ word, look }) => { const c = grow(word, look), side = document.createElement("figure"), name = document.createElement("figcaption"); paint(c, size * 2, { phase: 5, stride: 0.2, pop: 0.6, look: [0, 0] }); c.canvas.style.width = `${size}px`; name.textContent = word; side.append(c.canvas, name); return side; });
+  let i = 0;
+  $("story-title").textContent = title;
+  $("poem").replaceChildren(...stanzas.map((lines) => { const p = document.createElement("p"); p.append(...lines.map((text) => { const line = document.createElement("span"); line.textContent = text; line.style.animationDelay = `${0.5 + i++ * 0.35}s`; return line; })); return p; }));
+  $("parents").replaceChildren(...portraits(parents, 104)); $("babies").replaceChildren(...portraits(babies, 84));
+  isRead = false; $("story").hidden = false; $("story").scrollTop = 0; $("read").focus({ preventScroll: true });
+  lullaby();
+  await until(() => isRead);
+  $("story").hidden = true; story = undefined;
+  checkEra();
+}
+let story, isRead = false;
+$("read").onclick = () => { isRead = true; $("read").blur(); };
+$("story").onclick = (e) => { if (e.target === $("story")) isRead = true; };
+function lullaby() {
+  if (!audio) return;
+  [659, 523, 587, 392, 523].forEach((pitch, i) => {
+    const t = audio.currentTime + i * 0.3, o = audio.createOscillator(), v = audio.createGain();
+    o.frequency.value = pitch; v.gain.setValueAtTime(0.0001, t); v.gain.exponentialRampToValueAtTime(0.09, t + 0.02); v.gain.exponentialRampToValueAtTime(0.0005, t + 0.9);
+    o.connect(v).connect(audio.destination); o.start(t); o.stop(t + 0.95);
+  });
+}
+let newsTimer;
+function tellNews(text) { $("news").textContent = text; $("news").classList.add("fresh"); clearTimeout(newsTimer); newsTimer = setTimeout(() => $("news").classList.remove("fresh"), 7000); }
+/** A new era begins when more than half of the world has moved on. */
+function checkEra() {
+  if (world.era() <= era) return;
+  era = world.era(); saveTime();
+  const name = ERAS[era].name;
+  showWord($("banner"), `${name[0].toUpperCase()}${name.slice(1)}!`, [184, 28, 58]);
+  fanfare(); for (const x of [0.2, 0.5, 0.8]) burst(W * x, stage(0.3), pick([[29, 49, 168], [184, 28, 58], [205, 112, 0], [6, 110, 88]]), 40, 260);
+  setTimeout(() => showWord($("banner"), ""), 4500);
+}
+
+/** Usually someone from the world comes by again. Sometimes it is a stranger, who is always the simplest kind. */
+function nextVisitor() {
+  const busy = new Set(busyWords()), seen = new Set(tape.slice(-8)), free = world.people.filter((p) => !busy.has(p.word)), rested = free.filter((p) => !seen.has(p.word));
+  if (Math.random() < 0.3 || !free.length) { let word; do word = world.stranger(); while (busy.has(word)); return word; }
+  return pick(rested.length ? rested : free).word;
 }
 function record(word) {
   tape.push(word);
@@ -358,7 +474,7 @@ function drawTape() { $("film").replaceChildren(...tape.map(makeFrame)); markTap
 function markTape() {
   const items = [...$("film").children], at = winding ?? items.length - 1;
   items.forEach((item, i) => {
-    item.classList.toggle("kept", isInJar(tape[i]));
+    item.classList.toggle("kept", isInJar(tape[i])); item.classList.toggle("blasted", world.isBlasted(tape[i]));
     if (i === at) item.firstChild.setAttribute("aria-current", "true"); else item.firstChild.removeAttribute("aria-current");
   });
   const film = $("film"), item = items[at];
@@ -367,7 +483,7 @@ function markTape() {
   $("play").setAttribute("aria-label", winding === null ? "Zatrzymaj" : "Puść dalej");
 }
 function windTo(i) {
-  if (meeting || !hasStarted || !tape.length) return;
+  if (meeting || parade || !hasStarted || !tape.length) return;
   winding = i >= tape.length ? null : Math.max(0, i);
   markTape();
 }
@@ -389,15 +505,16 @@ async function watchTape() {
     const i = winding, way = i >= shown ? 1 : -1;
     if (a) slideOut(a, way);
     shown = i;
-    a = runner = actor(tape[i], { wild: !isInJar(tape[i]), parents: parentsOf[tape[i]], x: W / 2 + way * W * 0.8, stride: 0.15, speed: 5, pop: 1 });
+    a = runner = actor(tape[i], { wild: !isInJar(tape[i]) && !world.isDead(tape[i]), x: W / 2 + way * W * 0.8, stride: 0.15, speed: 5, pop: 1 });
     Object.assign(a, fit(a));
-    caption(a.word, isInJar(a.word) ? "już w słoiku" : "", a);
-    const isCut = () => a.caught || winding !== i;
+    caption(a.word, isInJar(a.word) ? "już w słoiku" : world.isBlasted(a.word) ? "wysadzone w powietrze" : world.isDead(a.word) ? "już wymarł, ma tu dzieci" : family(a.word), a);
+    const isCut = () => a.caught || a.blown || winding !== i;
     await tween(0.2, (t) => { a.x = W / 2 + way * W * 0.8 * (1 - ease(t)); });
     if (!isCut()) await say(a, isCut);
     a.pop = 0.2;
     await until(isCut);
     if (a.caught) { const old = a; a = undefined; await caught(old); await until(() => winding !== i); }
+    else if (a.blown) { a = undefined; await until(() => winding !== i); }
   }
   if (a) { if (a.wild) leave(a, 1); else slideOut(a, -1); }
 }
@@ -416,7 +533,7 @@ function showQueue() {
 /** Every press asks for one more couple. It starts as soon as the creature on stage is done. */
 function askToBreed() {
   if (!hasStarted) return;
-  openJar();
+  if (!meeting) openJar();
   if (inJar.length < 2) { hintUntil = now + 2.5; tell($("breed"), 2500); showQueue(); setTimeout(showQueue, 2700); return; }
   queued = Math.min(QUEUE_LIMIT, queued + 1);
   if (winding !== null) windTo(tape.length);
@@ -453,17 +570,20 @@ $("yes").onclick = () => vote(true); $("no").onclick = () => vote(false);
 
 async function meet([a, b]) {
   openJar(); await until(() => jarOpen === 1);
-  meeting = true; myVote = undefined; markTape();
+  meeting = true; closeAt = 0; myVote = undefined; markTape();
   a.mates.add(b); b.mates.add(a);
   if (a.x > b.x) [a, b] = [b, a];
   a.swims = b.swims = false;
-  const isSigned = Boolean(a.c.animal || b.c.animal), lean = isSigned ? 0.03 : 0.1, size = Math.min(bigSize() * 0.92, W * 0.46);
-  const apart = isSigned ? Math.min(W * 0.248, 270) : Math.min(size * 0.52, W * 0.24);
-  const [forA, forB] = [a, b].map((one) => (one.c.animal ? fit(one, apart * 2 - 10) : { ...fit(one), scale: Math.min(size, fit(one).scale) })), ends = [forA, forB];
+  const isSigned = Boolean(a.c.animal || b.c.animal), lean = isSigned ? 0.03 : 0.1, size = () => Math.min(bigSize() * 0.92, W * 0.46);
+  const apart = () => (isSigned ? Math.min(W * 0.248, 270) : Math.min(size() * 0.52, W * 0.24));
+  // The jar goes away at once and the stage grows, so their places are measured again until it is gone.
+  let ends;
+  const measure = () => { ends = [a, b].map((one) => (one.c.animal ? fit(one, apart() * 2 - 10) : { ...fit(one), scale: Math.min(size(), fit(one).scale) })); };
   const starts = [a, b].map(({ x, y, scale, angle }) => ({ x, y, scale, angle }));
   await tween(0.7, (t) => [a, b].forEach((one, i) => {
+    if (!i) measure();
     const s = starts[i], e = ease(t);
-    one.x = s.x + (W / 2 + (i ? apart : -apart) - s.x) * e; one.y = s.y + (ends[i].y - s.y) * e; one.scale = s.scale + (ends[i].scale - s.scale) * e; one.angle = s.angle * (1 - e);
+    one.x = s.x + (W / 2 + (i ? apart() : -apart()) - s.x) * e; one.y = s.y + (ends[i].y - s.y) * e; one.scale = s.scale + (ends[i].scale - s.scale) * e; one.angle = s.angle * (1 - e);
   }));
   a.facing = 1; b.facing = -1;
   a.look = [1, 0]; b.look = [-1, 0]; a.pop = b.pop = 0.6;
@@ -472,7 +592,7 @@ async function meet([a, b]) {
   $("vote").style.visibility = "visible";
   let friend; // The second player is a coin for now.
   wait(between(1, 3)).then(() => { friend = Math.random() < 0.6; if (myVote === undefined) $("note").textContent = "Wpadły na siebie. Warto? (kolega już wie)"; });
-  await until((gone) => { a.y = forA.y + Math.sin(gone * 5) * 7; b.y = forB.y + Math.sin(gone * 5 + 2) * 7; a.angle = lean + Math.sin(gone * 3) * 0.6 * lean; b.angle = -lean + Math.sin(gone * 3.4) * 0.6 * lean; return myVote !== undefined; });
+  await until((gone) => { if (jarOpen) measure(); a.scale = ends[0].scale; b.scale = ends[1].scale; a.y = ends[0].y + Math.sin(gone * 5) * 7; b.y = ends[1].y + Math.sin(gone * 5 + 2) * 7; a.angle = lean + Math.sin(gone * 3) * 0.6 * lean; b.angle = -lean + Math.sin(gone * 3.4) * 0.6 * lean; return myVote !== undefined; });
   $("vote").style.visibility = "hidden";
   if (friend === undefined) { $("note").textContent = "Kolega się zastanawia..."; await until(() => friend !== undefined); }
   const text = (v) => (v ? "warto" : "szkoda czasu");
@@ -489,8 +609,15 @@ async function meet([a, b]) {
     await Promise.all([dropInJar(a), dropInJar(b)]);
   }
   caption();
-  pair = undefined; meeting = false; keepOpen(4);
+  pair = undefined; meeting = false;
   showQueue();
+}
+
+/** The parents shrink and float away. */
+function passAway(a) {
+  const { x, y, scale } = a, way = x < W / 2 ? -1 : 1;
+  a.swims = false; a.drops = true; a.stride = 0.1; a.speed = 3;
+  tween(1.3, (t) => { a.x = x + way * t * 160 + Math.sin(t * 12) * 14; a.y = y - ease(t) * H * 0.5; a.scale = Math.max(1, scale * (1 - t)); a.angle = way * t * 2; }).then(() => actors.delete(a));
 }
 
 async function procreate(a, b) {
@@ -501,25 +628,29 @@ async function procreate(a, b) {
   a.stride = b.stride = 1; a.speed = b.speed = 40;
   await tween(1.5, (t) => { for (const one of [a, b]) { one.x = W / 2 + between(-1, 1) * 26 * t; one.y = y + between(-1, 1) * 18 * t; one.angle += between(-0.25, 0.3); } if (Math.random() < 0.3) burst(W / 2, y, pick([a, b]).c.inks[0], 2, 260); });
   splat(0.6); burst(W / 2, y, a.c.inks[0], 40, 300); burst(W / 2, y, b.c.inks[1], 40, 300);
-  let word = breed(a.word, b.word);
-  for (let i = 0; i < 8 && isInJar(word); i++) word = breed(a.word, b.word);
-  const look = childLook(lookOf(a.word), lookOf(b.word)), isFirst = level(look) > era;
-  rememberLook(word, look); record(word); rememberParents(word, a.word, b.word);
-  if (isFirst) { era = level(look); saveTime(); }
-  const child = actor(word, { x: W / 2, y, scale: 1, speed: 3, stride: 0.2 });
-  child.mates.add(a).add(b); a.mates.add(child); b.mates.add(child);
-  dropInJar(a); dropInJar(b);
-  const grown = fit(child);
-  await tween(0.5, (t) => { child.y = y + (grown.y - y) * ease(t); child.scale = Math.max(1, grown.scale * (ease(t) + Math.sin(t * Math.PI) * 0.25)); child.pop = t; });
-  caption(child.word, `${a.word} + ${b.word}${isFirst ? `. ${FIRSTS[era]}` : ""}`, child);
-  if (isFirst) fanfare();
-  await say(child);
-  await wait(2.2);
-  await dropInJar(child);
+  const { babies, isFirst, step } = haveBabies(a.word, b.word);
+  for (const one of [a, b]) { inJar.splice(inJar.indexOf(one), 1); passAway(one); }
+  save();
+  pair = undefined; // The stage belongs to the babies now.
+  for (const [i, word] of babies.entries()) {
+    const way = i ? 1 : -1, child = actor(word, { x: W / 2, y, scale: 1, speed: 3, stride: 0.2, wild: true, facing: way }), grown = fit(child);
+    record(word); splat(1.2);
+    await tween(0.5, (t) => { child.y = y + (grown.y - y) * ease(t); child.scale = Math.max(1, grown.scale * (ease(t) + Math.sin(t * Math.PI) * 0.25)); child.pop = t; });
+    caption(child.word, isFirst && !i ? `${family(word)}. ${FIRSTS[step]}` : family(word), child);
+    if (isFirst && !i) fanfare();
+    const isCut = () => child.caught || child.blown;
+    await say(child, isCut);
+    await until((gone) => isCut() || !isHeld(child) && gone > 1.6);
+    if (child.caught) { await caught(child); continue; }
+    if (child.blown) { await wait(1.4); continue; }
+    leave(child, way); // Off into the world. It can be met again.
+    await wait(i ? 0.4 : 0.9);
+  }
+  checkEra();
 }
 
 // --- input ---
-const isInReach = (a) => a.wild && !a.caught && a.x > -60 && a.x < W + 60;
+const isInReach = (a) => a.wild && !a.caught && !a.blown && !a.honoured && a.x > -60 && a.x < W + 60;
 /** Catches the creature whose word is on the page, also when it has already left. No aiming needed. */
 function take() {
   if (!named || $("take").hidden) return;
@@ -527,15 +658,70 @@ function take() {
   else if (!named.caught) { const { word } = named; actors.delete(named); named = actor(word, { x: W / 2, y: stage(0.36), scale: 40 }); named.caught = true; caught(named); }
 }
 $("take").onclick = () => { take(); $("take").blur(); };
-canvas.addEventListener("pointermove", (e) => { if (jarOpen && e.clientY > jar.y) keepOpen(2.5); });
+/** The creature under the pointer that can be blown up. Animals are tall, so they are hit from the hooves up to the board. */
+function targetAt(x, y) {
+  const distance = (a) => Math.hypot(a.x - x, a.y - y), unit = (a) => a.scale * a.c.size / 2.6;
+  const isHit = (a) => distance(a) < Math.max(80, a.scale * 0.5) || a.c.animal && a.top && Math.abs(a.x - x) < unit(a) && y > a.y - (a.top + 0.4) * unit(a) && y < a.y + a.foot * unit(a);
+  return [...actors].filter((a) => isInReach(a) && !a.aimedAt && isHit(a)).sort((a, b) => distance(a) - distance(b))[0];
+}
+canvas.addEventListener("pointermove", (e) => { canvas.style.cursor = targetAt(e.clientX, e.clientY) ? "crosshair" : ""; });
 canvas.addEventListener("pointerdown", ({ clientX: x, clientY: y }) => {
-  const distance = (a) => Math.hypot(a.x - x, a.y - y);
-  const [target] = [...actors].filter((a) => isInReach(a) && distance(a) < Math.max(80, a.scale * 0.5)).sort((a, b) => distance(a) - distance(b));
-  if (target) { target.caught = true; return; }
+  const target = targetAt(x, y), distance = (a) => Math.hypot(a.x - x, a.y - y);
+  if (target) { if (!hall.isOpen) bomb(target); return; }
   if (y < jar.y) { isJarWanted = false; return; }
   const poked = inJar.find((a) => jarOpen && a.swims && distance(a) < a.scale * 0.42);
-  if (poked && !meeting && !runner?.talking) { keepOpen(5); poked.pop = 1; poked.shows = true; caption(poked.word, parentsOf[poked.word]?.join(" + ") ?? "", poked); say(poked).then(() => { poked.pop = 0; return wait(1.8); }).then(() => { poked.shows = false; }); }
+  if (poked && !meeting && !runner?.talking) { keepOpen(5); poked.pop = 1; poked.shows = true; caption(poked.word, family(poked.word), poked); say(poked).then(() => { poked.pop = 0; return wait(1.8); }).then(() => { poked.shows = false; }); }
 });
+
+// --- dynamite ---
+const bombs = new Set();
+let shaking = 0, lastWeapon, forced; // never the same weapon twice in a row
+const FUSE = 0.9; // seconds in which "Do słoika" still saves it
+/** A picture of the page with only this creature on it. */
+function photograph(a) {
+  const shot = document.createElement("canvas"), page = g;
+  shot.width = canvas.width; shot.height = canvas.height; g = shot.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  try { drawActor(a, 0); } finally { g = page; }
+  return shot;
+}
+/** A hand throws something at a creature nobody laughs at. */
+async function bomb(a) {
+  if (!hasStarted || a.aimedAt || !actors.has(a)) return;
+  a.aimedAt = true;
+  const side = a.x > W / 2 ? -1 : 1, ex = W / 2 + side * Math.min(W * 0.36, 420), ey = H + 70, reach = Math.min(250, H * 0.3);
+  const hand = { x: ex, y: ey, turn: 0, pose: "grip", side, ex, ey }, b = { hand, kind: lastWeapon = forced ?? pickWeapon(lastWeapon), x: ex, y: ey, turn: 0, fuse: 1, isLit: false };
+  const back = { x: ex + side * 50, y: H - reach * 0.75, turn: side * 0.8 }, front = { x: ex - side * 60, y: H - reach, turn: -side * 0.55 };
+  const move = (to, seconds, bend = (t) => t) => { const from = { ...hand }; return tween(seconds, (t) => { for (const k of ["x", "y", "turn"]) hand[k] = from[k] + (to[k] - from[k]) * bend(t); }); };
+  bombs.add(b);
+  const holding = until(() => { b.x = hand.x + Math.sin(hand.turn) * 46; b.y = hand.y - Math.cos(hand.turn) * 46; b.turn = hand.turn; return hand.pose !== "grip"; });
+  await move(back, 0.24, ease);
+  await move(front, 0.13, (t) => t * t);
+  hand.pose = "open"; await holding; whoosh(audio);
+  wait(0.3).then(() => move({ x: ex, y: ey + 40, turn: 0 }, 0.3));
+  // It follows a creature that keeps running.
+  const from = { x: b.x, y: b.y }, aim = { x: a.x, y: a.y }, isThere = () => actors.has(a) && !a.caught, chest = () => (a.c.animal ? a.scale * a.c.size * 0.09 : 0);
+  await tween(0.45, (t) => { if (isThere()) { aim.x = a.x; aim.y = a.y + chest(); } b.x = from.x + (aim.x - from.x) * t; b.y = from.y + (aim.y - from.y) * t - Math.sin(t * Math.PI) * Math.min(190, H * 0.2); b.turn = -side * t * Math.PI * 4; });
+  b.isLit = true; hiss(audio, FUSE);
+  if (isThere()) { a.doomed = true; a.pop = 1; }
+  await until((gone) => { if (isThere()) { b.x = a.x; b.y = a.y + chest(); } b.fuse = Math.max(0, 1 - gone / FUSE); b.turn = Math.sin(gone * 45) * 0.12; return gone > FUSE; });
+  bombs.delete(b);
+  const isHit = isThere() && isInReach(a);
+  const size = a.scale * a.c.size, [mx, my] = a.c.mouthAt ?? [0, -0.12], way = a.facing < 0 && a.c.animal ? -1 : 1;
+  explode({ x: b.x, y: b.y }, b.kind, isHit && { shot: photograph(a), dpr, size, mouth: [a.x + mx * way * size, a.y + my * size], foot: [a.x, a.y + size * (a.c.animal ? 0.16 : 0.2)] }); bang(audio, isHit);
+  a.aimedAt = a.doomed = false;
+  if (!isCalm.matches) { shaking = isHit ? 0.35 : 0.15; if (isHit) $("flash").animate([{ opacity: 0.35 }, { opacity: 0 }], 260); }
+  if (!isHit) return;
+  a.blown = true; a.wild = false; actors.delete(a);
+  for (const ink of a.c.inks) burst(b.x, b.y, ink, 16, 240);
+  judge(a.word, false);
+  if (a === named || a === runner && !pair && !meeting) caption("", pick(WEAPONS[b.kind].says));
+  const heir = world.blast(a.word);
+  if (heir) { rememberLook(heir.baby, heir.look); rememberParents(heir.baby, ...heir.parents); tellNews(`Na to miejsce: ${heir.baby} (${heir.parents.join(" + ")})`); }
+  saveWorld(); markTape();
+  Object.assign(hand, { x: ex, y: ey, turn: 0, pose: "thumb" }); bombs.add(b); b.isSpent = true;
+  await move({ x: ex, y: H - reach * 0.55, turn: 0 }, 0.25, ease); await wait(0.6); await move({ x: ex, y: ey + 40, turn: 0 }, 0.25);
+  bombs.delete(b);
+}
 
 // --- forever ---
 function fanfare() {
@@ -547,18 +733,63 @@ function fanfare() {
     o.connect(v).connect(audio.destination); o.start(t); o.stop(t + 0.75);
   });
 }
-let isSaving = false;
+let isSaving = false, parade;
+/** The way to the hall of fame. A carpet, a crown, a march there and back, and a bow. */
+async function march(a) {
+  const before = { scale: a.scale, running: a.running, stride: a.stride, speed: a.speed, pop: a.pop, x: a.x, y: a.y, angle: a.angle }, small = a.c.animal ? 0.84 : 0.8, wide = Math.min(W * (a.c.animal ? 0.16 : 0.24), 300);
+  // The jar may move meanwhile, so the place is measured again every time.
+  const place = () => { const f = fit(a), scale = f.scale * small; return { scale, y: a.c.animal ? ground() - a.foot * scale * a.c.size / 2.6 : f.y }; };
+  const floor = () => { const p = place(); return a.c.animal ? ground() - 4 : Math.min(p.y + p.scale * a.c.size * 0.5, stage(0.7)); };
+  const left = Math.max(66, W / 2 - wide - 210); // clear of the buttons in the margin
+  parade = { left, width: W - left - Math.min(left, 24 + left / 2), y: floor(), open: 0 };
+  Object.assign(a, { running: 0, stride: 0.1, look: [0, -0.3], pop: 0.5 });
+  tween(0.55, (t) => { parade.open = ease(t); parade.y = floor(); });
+  for (let i = 0; i < 6; i++) wait(i * 0.08).then(tick);
+  await tween(0.5, (t) => { const e = ease(t), p = place(); a.x = before.x + (W / 2 - before.x) * e; a.y = before.y + (p.y - before.y) * e; a.scale = before.scale + (p.scale - before.scale) * e; a.angle = before.angle * (1 - e); });
+  // The crown falls on its head.
+  const at = a.c.animal ? a.c.animal.head[0] / 2.6 * 1.3 / a.c.extent : 0;
+  a.crown = { x: at, y: topOf(a.c.canvas, at), drop: 0 };
+  await tween(0.26, (t) => { a.crown.drop = t * t; });
+  boing(audio, 0.8); throwConfetti(W);
+  await tween(0.22, (t) => { a.squash = 0.22 * Math.sin(t * Math.PI); });
+  // Chin up, knees high, one step for every beat.
+  const steps = 8; let done = -1;
+  Object.assign(a, { stride: 1, look: [0, -0.5] });
+  await tween(steps * 0.27, (t) => {
+    const now = Math.min(steps - 1, Math.floor(t * steps)), part = t * steps - now, p = place(), up = Math.sin(Math.min(1, part) * Math.PI);
+    if (now > done) { done = now; beat(audio, now); if (now === 4) throwConfetti(W, 40); }
+    a.x = W / 2 - Math.sin(t * Math.PI * 2) * wide; a.facing = Math.cos(t * Math.PI * 2) > 0 ? -1 : 1;
+    a.y = p.y - up * p.scale * a.c.size * 0.07; a.scale = p.scale; a.phase = (now + part) * Math.PI; a.angle = (now % 2 ? 1 : -1) * 0.13 * up; a.squash = 0.07 * (1 - up) - 0.03; parade.y = floor();
+  });
+  // A deep bow for the camera.
+  Object.assign(a, { stride: 0.1, facing: 1, look: [0, 0.4], angle: 0 });
+  await tween(0.5, (t) => { const s = Math.sin(t * Math.PI); a.squash = 0.24 * s; a.angle = 0.22 * s; });
+  a.squash = a.angle = 0; a.look = [0, 0]; a.pop = 1;
+  return async () => {
+    const { scale } = a;
+    await tween(0.4, (t) => { a.crown.drop = 1 - t; parade.open = 1 - ease(t); a.scale = scale + (before.scale - scale) * t; if (!before.running) a.y += (fit(a).y - a.y) * t; });
+    Object.assign(a, { crown: undefined, running: before.running, stride: before.stride, speed: before.speed, pop: before.pop });
+    if (before.running && a.c.animal) setLane(a, a.scale);
+  };
+}
 async function remember() {
-  if (!named || isSaving) return;
+  if (!named || isSaving || $("forever").hidden) return;
   const { word } = named;
   if (hall.has(word)) return hall.open(word);
   isSaving = true;
+  // Only the one on stage gets the whole ceremony. From the jar there is just a photo.
+  const star = named, isOnStage = !isCalm.matches && actors.has(star) && !star.swims && !star.drops && !star.caught && !star.aimedAt && (star === runner || meeting);
+  let finish;
+  if (isOnStage) { star.honoured = true; parade = { open: 0 }; showDeeds(); }
   try {
     const { legend, isNew } = await hall.remember(word, lookOf(word), parentsOf[word]);
+    judge(word, true, 2);
     if (named?.word === word) { showDeeds(); if (!isNew) $("note").textContent = `Ktoś był szybszy. Wisi jako nr ${legend.id}.`; }
+    if (isOnStage) finish = await march(star);
     fanfare(); await hang(legend);
   } catch (error) { if (named?.word === word) $("note").textContent = `Nie udało się: ${error.message}`; }
-  isSaving = false;
+  await finish?.();
+  star.honoured = false; parade = undefined; isSaving = false; showDeeds();
 }
 /** A flash, a framed photo, and up it goes to the gallery. */
 async function hang({ word, look, id, drawing }) {
@@ -612,8 +843,10 @@ for (const b of $("margin").children) b.addEventListener("pointerup", () => tell
 showSound();
 addEventListener("keydown", (e) => {
   if (hall.isOpen || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (!$("story").hidden) { if (e.key === " " || e.key === "Escape") { e.preventDefault(); isRead = true; } return; }
   if (e.key === "f") remember();
   if (e.key === " " && !meeting) { e.preventDefault(); take(); }
+  if (e.key === "d" && named && isInReach(named)) bomb(named);
   if (e.key === "m") switchSound();
   if (e.key === "p") playOrPause();
   if (e.key === "g") askToBreed();
@@ -656,11 +889,11 @@ function holdSign(a, dt, facing) {
   const speed = dt ? (a.x - (a.lastX ?? a.x)) / dt : 0, sway = Math.sin(now * 2.4 + a.c.voice) * 0.045 + Math.sin(now * 38) * a.open * 0.03;
   a.lastX = a.x; a.turn ??= 0; a.turning ??= 0;
   a.turning += ((Math.max(-0.2, Math.min(0.2, -speed * 0.0005)) - a.turn) * 90 - a.turning * 8) * dt; a.turn += a.turning * dt;
-  return { word: a.word, font: fontOf(a, a.scale), unit: a.scale * a.c.size / 2.6, top: a.top, turn: Math.max(-0.35, Math.min(0.35, a.turn)) + sway, facing, hold: a.hold };
+  return { word: a.word, font: fontOf(a, a.scale), unit: a.scale * a.c.size / 2.6, top: a.top + (a.crown ? 0.3 * a.crown.drop : 0), turn: Math.max(-0.35, Math.min(0.35, a.turn)) + sway, facing, hold: a.hold };
 }
 function drawActor(a, dt) {
   a.phase += a.speed * dt;
-  a.open += ((a.talking ? a.talking.loud() : 0) - a.open) * Math.min(1, dt * 22);
+  a.open += ((a.doomed ? 1 : a.talking ? a.talking.loud() : 0) - a.open) * Math.min(1, dt * 22);
   if ((a.nextBlink -= dt) < -0.13) a.nextBlink = between(1.5, 5);
   const size = a.scale * a.c.size * a.c.extent / 1.3;
   // Only animals have a front, and they are drawn looking right.
@@ -668,11 +901,13 @@ function drawActor(a, dt) {
   // Creatures in the jar are repainted every third frame.
   if (!a.swims || !a.painted || (frame + a.c.voice) % 3 === 0) { paint(a.c, size * dpr * (a.swims ? 0.7 : 1), { ...a, carries: a.hold > 0.5, look: [a.look[0] * facing, a.look[1]], blink: a.nextBlink < 0 ? 1 : 0 }); a.painted = true; }
   const sign = a.c.animal && holdSign(a, dt, facing);
-  g.save(); g.translate(a.x, a.y); g.rotate(a.angle);
+  g.save(); g.translate(a.x + (a.doomed ? between(-4, 4) : 0), a.y + (a.doomed ? between(-3, 3) : 0)); g.rotate(a.angle);
   if (a.running) gaits[a.c.gait]?.(a, a.running, size);
+  if (a.squash) { const feet = size * 0.4; g.translate(0, feet); g.scale(1 + a.squash * 0.7, 1 - a.squash); g.translate(0, -feet); }
   if (sign && a.hold > 0.5) drawHolder(g, a.c, sign);
   g.scale(facing, 1); g.drawImage(a.c.canvas, -size / 2, -size / 2, size, size); g.scale(facing, 1);
   if (sign) drawBoard(g, a.c, sign);
+  if (a.crown) { g.save(); g.translate(a.crown.x * facing * size, (a.crown.y - (1 - a.crown.drop) * 0.7) * size + 5); g.rotate(-0.1); g.globalAlpha = Math.min(1, a.crown.drop * 3); drawCrown(g, a.scale * a.c.size * 0.17); g.restore(); }
   g.restore();
   if (a.swims && !(a.hold > 0.3)) { g.fillStyle = "#14141c"; g.font = '600 13px "Playpen Sans", sans-serif'; g.textAlign = "center"; g.fillText(a.word, a.x, Math.min(jar.y + jar.h - 10, a.y + a.scale * a.c.size * 0.5 + 6)); }
 }
@@ -687,6 +922,7 @@ function loop(time) {
   for (const w of [...waiting]) { w.gone += dt; if (w.step(w.gone, dt)) { waiting.delete(w); w.done(); } }
   passTime(dt); moveJar(dt); swim(dt);
   g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+  if ((shaking -= dt) > 0) g.translate(between(-26, 26) * shaking, between(-26, 26) * shaking);
   stains = stains.filter((s) => (s.life -= dt * 0.09) > 0).slice(-500);
   for (const s of stains) { g.fillStyle = `rgb(${s.ink.join(" ")} / ${Math.min(0.85, s.life)})`; g.beginPath(); g.ellipse(s.x, s.y, s.r * s.stretch, s.r, s.angle, 0, 7); g.fill(); }
   if (jarOpen) {
@@ -695,8 +931,11 @@ function loop(time) {
     drawJar(true);
     for (const a of actors) if (a.swims && a.shows) drawActor(a, dt);
   }
+  if (parade?.open) drawCarpet(g, parade);
   for (const a of actors) if (!a.swims) drawActor(a, dt);
-  drawSpit(dt);
+  drawConfetti(g, dt, H);
+  drawSpit(dt); drawRemains(g, dt, shore() - 8);
+  for (const b of bombs) { if (!b.isSpent) drawBomb(g, b); drawHand(g, b.hand); }
 }
 requestAnimationFrame(loop);
 
@@ -718,9 +957,10 @@ $("go").onclick = async () => {
   audio = speakers();
   let saved = [];
   try { saved = JSON.parse(localStorage.getItem(SAVE)) ?? []; } catch {}
-  for (const word of saved.slice(-JAR_LIMIT)) settle(actor(word, { x: jar.x + jar.w * Math.random(), y: jar.y + jar.h * 0.5 }));
+  for (const word of saved.filter((w) => world.has(w)).slice(-JAR_LIMIT)) settle(actor(word, { x: jar.x + jar.w * Math.random(), y: jar.y + jar.h * 0.5 }));
   await wait(0.5);
-  for (;;) { if (winding !== null) await watchTape(); else if (pair) await meet(pair); else if (queued) await matchmake(); else await run(); await wait(between(0.1, 0.5)); }
+  checkEra(); // A poem may have been left unread last time.
+  for (;;) { if (story && !pair) await tellStory(); else if (winding !== null) await watchTape(); else if (pair) await meet(pair); else if (queued) await matchmake(); else await run(); await wait(between(0.1, 0.5)); await until(() => !parade); }
 };
 
-window.cjernawik = { askToBreed, get queued() { return queued; }, inJar, actors, hall, remember, get runner() { return runner; }, get meeting() { return meeting; }, get pair() { return pair; }, take, vote, wind, windTo, playOrPause, get tape() { return tape; }, get jarOpen() { return jarOpen; }, get winding() { return winding; }, get named() { return named; }, DAY, get age() { return age; }, set age(seconds) { age = seconds; }, get era() { return era; }, looks: () => looks };
+window.cjernawik = { askToBreed, get queued() { return queued; }, inJar, actors, hall, remember, get runner() { return runner; }, get meeting() { return meeting; }, get pair() { return pair; }, take, vote, wind, windTo, playOrPause, get tape() { return tape; }, get jarOpen() { return jarOpen; }, get winding() { return winding; }, get named() { return named; }, DAY, get age() { return age; }, set age(seconds) { age = seconds; }, get era() { return era; }, looks: () => looks, world, taste, bomb, get story() { return story; }, get parade() { return parade; }, set nextWeapon(kind) { forced = kind; }, mateAtNight, checkEra };

@@ -1,18 +1,38 @@
-// The original warp-mnemonic generator, ported with its quirks, plus breeding.
+// Makes the words. A word is a start, a middle and an ending that Polish really uses, so it sounds as if it meant something.
 const pick = (list) => list[Math.floor(Math.random() * list.length)];
-const V = [..."aieouy"];
-const C = [..."bcdefghijklmnprstwz"]; // "e" and "i" are in the original consonant list too
-const DS = ["sz", "ch", "cz", "rz"];
-const SS = ["ć", "ń", "ż", "ź", "ł"];
-const MEMES = ["c v ds", "v ds v", "c ds v", "c ds c", "v ds c", "ss v c", "v ss c", "c ss v", "c v ss", "v c ss"].map((m) => m.split(" "));
-const FIXES = [[/^y/, "i"], [/^ń/, "n"], [/^ć/, "c"], [/y$/, "i"], [/aa/, "a"], [/ee/, "e"], [/uu/, "u"], [/ii/, "i"], [/yy/, "y"], [/oo/, "o"]];
-const SUFFIXES = ["isko", "ator", "uś", "ek", "nik", "ucha", "arz", "ota"];
+const chance = (part) => Math.random() < part;
+
+// Hard stops first, because they sound the funniest. A repeated entry comes up more often.
+const STARTS = [..."bbbpppkkgggmmfdtłwnzhl", "ch", "ch", "cz", "sz", "rz", "ż"];
+const CLUSTERS = ["szcz", "chrz", "krz", "prz", "trz", "brz", "chl", "chl", "bl", "pl", "kl", "gl", "ml", "br", "kr", "gr", "mr", "sm", "szm", "szp", "szk", "szt", "kł", "pł", "gn", "kn", "gż", "bzd", "pch"];
+const SOFT = ["ci", "dzi", "si", "zi", "ni", "pi", "mi", "bi", "fi"]; // the "i" only softens, so another vowel follows
+const VOWELS = [..."uuuuaaaoooyyei"];
+const MIDDLES = [..."bbbppkkggmmnldtrłzf", "ch", "ch", "cz", "sz", "ż"];
+const THICK = ["mb", "mp", "mpl", "ndz", "rb", "rg", "rk", "lg", "lb", "lk", "bl", "gl", "chl", "chr", "szcz", "szk", "szl", "żdż", "zd", "zg", "bz", "bzd", "ps", "pk", "mk", "gw", "tl"];
+const ENDINGS = ["ek", "ek", "ak", "uk", "uś", "uś", "yś", "uch", "uch", "ucha", "ol", "oń", "ul", "ula", "ela", "ała", "acz", "arz", "ota", "isko", "ajda", "ęga", "ajło", "unia", "usia", "oł", "un", "yk", "o", "a", "a", "y"];
+
+export const LONGEST = 9;
+// Insults and slurs that the pieces could spell by accident.
+const RUDE = /chuj|huj|kurw|pizd|jeb|cip|ciot|cwel|żyd|peda|dziwk|suk[ai]/;
+/** Polish spells some sounds in one way only: "ki" and not "ky", "szy" and not "szi". */
+const FIXES = [[/([kg])y/g, "$1i"], [/([kg])ę/g, "$1ę"], [/(sz|cz|rz|ż|ch|h|ł|r|d|t)i(?![aeouąęó])/g, "$1y"], [/([lj])y/g, "$1i"], [/([kg])e/g, "$1ie"], [/ł([lł])/g, "$1"], [/([^szcrd])\1/g, "$1"]];
+const spell = (word) => FIXES.reduce((w, [from, to]) => w.replace(from, to), word);
+
+function build() {
+  const roll = Math.random(), isThick = roll < 0.4;
+  let start = isThick ? pick(CLUSTERS) : roll < 0.55 ? pick(SOFT) : pick(STARTS);
+  const vowel = pick(SOFT.includes(start) ? [..."uuaaoe"] : VOWELS);
+  // "bu" becomes "bubu" now and then. Repeating a syllable is an old nursery trick.
+  if (!isThick && start.length === 1 && chance(0.12)) start += vowel + start;
+  // One hard cluster in a word is funny. Two are only hard to say.
+  return start + vowel + pick(isThick || chance(0.45) ? MIDDLES : THICK) + pick(ENDINGS);
+}
+
+/** Good to say, and not too long. */
+const isFine = (word) => word.length >= 4 && word.length <= LONGEST && genes(word).length > 1 && !/[^aeiouyąęó]{5}|[aeouyąęó]{2}/.test(word) && !RUDE.test(word);
 
 export function spawnWord() {
-  const skeleton = Array.from({ length: 2 + Math.floor(Math.random() * 3) }, () => ["c", "v"]).flat();
-  if (Math.random() < 0.5) skeleton.splice(Math.floor(Math.random() * skeleton.length), 0, ...pick(MEMES));
-  const word = skeleton.map((s) => pick({ v: V, c: C, ds: DS, ss: SS }[s])).join("");
-  return FIXES.reduce((w, [from, to]) => w.replace(from, to), word);
+  for (;;) { const word = spell(build()); if (isFine(word) && (word.length < 8 || word.length === 8 && chance(0.4))) return word; }
 }
 
 /** Splits a word into syllable-like genes. Each gene is also one segment of the body. */
@@ -22,25 +42,32 @@ export function genes(word) {
   return parts;
 }
 
-const addSuffix = (word) => word.slice(0, 9).replace(/[aeiouy]+$/, "") + pick(SUFFIXES);
+const addEnding = (word) => word.replace(/[aeiouyąęó]+$/, "") + pick(ENDINGS);
 
-/** The child gets the front of one parent and the back of the other. */
+/**
+ * The child gets one or two syllables from the front of one parent and one or two from the back of the other.
+ * That cuts long words down, so a funny piece can live on without the dull rest.
+ */
 export function breed(a, b) {
-  if (Math.random() < 0.5) [a, b] = [b, a];
-  const x = genes(a);
-  const y = genes(b);
-  let child = x.slice(0, Math.ceil(x.length / 2)).join("") + y.slice(Math.floor(y.length / 2)).join("");
-  if (child === a || child === b || Math.random() < 0.2) child = addSuffix(child);
-  return child.length > 14 ? addSuffix(child) : child;
+  let child = a;
+  for (let i = 0; i < 30; i++) {
+    const [x, y] = chance(0.5) ? [genes(a), genes(b)] : [genes(b), genes(a)];
+    const front = x.slice(0, chance(0.6) ? 1 : 2).join("");
+    child = spell(chance(0.25) ? addEnding(x.slice(0, 2).join("")) : front + y.slice(chance(0.6) ? -1 : -2).join(""));
+    if (child !== a && child !== b && isFine(child)) return child;
+  }
+  return mutate(child);
 }
 
+/** Changes one thing: the ending, the start or a vowel. */
 export function mutate(word) {
-  const g = genes(word);
-  const i = Math.floor(Math.random() * g.length);
-  const roll = Math.random();
-  if (roll < 0.35) return addSuffix(word);
-  if (roll < 0.5 && word.length < 10) g.splice(i, 0, g[i]);
-  else if (roll < 0.75) g[i] = g[i].replace(/[aeiouy]/, pick(V));
-  else g[i] = g[i].replace(/^(sz|ch|cz|rz|[^aeiouy])?/, pick([...C, ...DS, ...SS]));
-  return g.join("");
+  for (let i = 0; i < 30; i++) {
+    const g = genes(word).slice(0, 3), roll = Math.random();
+    if (roll < 0.4) g.splice(0, g.length, addEnding(g.slice(0, 2).join("")));
+    else if (roll < 0.7) g[0] = g[0].replace(/^[^aeiouyąęó]*/, pick([...STARTS, ...CLUSTERS]));
+    else g[0] = g[0].replace(/[aeiouyąęó]$/, pick(VOWELS));
+    const child = spell(g.join(""));
+    if (child !== word && isFine(child)) return child;
+  }
+  return spawnWord();
 }

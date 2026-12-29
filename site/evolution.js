@@ -1,10 +1,10 @@
 // Which kind of creature a word grows into. Wild words are always the simplest kind.
 export const LADDER = ["normal", "crazy", "animal"];
-// Each era is named after the most evolved organisms born so far.
+// Each era is named after the organisms that more than half of the world has reached.
 export const ERAS = [
-  { name: "era pierwotniaków", latin: "Protozoa" },
-  { name: "era bezkręgowców", latin: "Invertebrata" },
-  { name: "era kręgowców", latin: "Vertebrata" },
+  { name: "era pierwotniaków", kind: "pierwotniaki", latin: "Protozoa" },
+  { name: "era bezkręgowców", kind: "bezkręgowce", latin: "Invertebrata" },
+  { name: "era kręgowców", kind: "kręgowce", latin: "Vertebrata" },
 ];
 export const FIRSTS = ["", "Pierwszy bezkręgowiec!", "Pierwszy kręgowiec!"];
 export const level = (look) => Math.max(0, LADDER.indexOf(look));
