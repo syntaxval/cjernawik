@@ -40,13 +40,13 @@ try { const saved = JSON.parse(localStorage.getItem(SAVE_TIME)); if (Number.isFi
 function saveTime() { savedAt = age; try { localStorage.setItem(SAVE_TIME, JSON.stringify({ age, era })); } catch {} }
 let shownDate;
 function showDate() {
-  const { day, weekday, eon } = date(age), text = `${day} ${era}`;
+  const { day, weekday } = date(age), text = `${day} ${era}`;
   drawSky($("sky"), age);
   const dark = darkness(age), mix = (from, to) => Math.round(from + (to - from) * dark);
   document.body.style.backgroundColor = `rgb(${mix(251, 221)} ${mix(252, 226)} ${mix(248, 243)})`;
   $("calendar").classList.toggle("paused", winding !== null);
   if (text === shownDate) return;
-  $("day").textContent = `Dzień ${day}`; $("weekday").textContent = `, ${weekday}`; $("era").textContent = `eon ${eon}, ${ERAS[era]}`;
+  $("day").textContent = `Dzień ${day}`; $("weekday").textContent = `, ${weekday}`; $("era").textContent = ERAS[era].name; $("era").title = ERAS[era].latin;
   if (shownDate) $("day").animate([{ transform: "none" }, { transform: "scale(1.35) rotate(-5deg)" }, { transform: "none" }], 400);
   shownDate = text;
 }
@@ -78,7 +78,7 @@ const bigSize = () => Math.min(W * 0.55, (stage(1) - stage(0)) * 0.7, 420);
 /** The highest a board may go, and the ground that animals stand on. */
 const ceiling = () => $("tape").offsetHeight + 56, ground = () => shore() - 46;
 /** Finds the size and place at which a creature fills the stage. An animal needs room for its board too. */
-function fit(a, widest = Math.min(W - 24, 820)) {
+function fit(a, widest = Math.min(W - (W > 560 ? 160 : 24), 820)) {
   if (!a.c.animal) { // It stands between the buttons and its word.
     const top = ceiling(), scale = Math.min(bigSize(), (stage(0.7) - 4 - top) / (a.c.size * 1.08));
     return { scale, y: Math.max(stage(0.36), top + scale * a.c.size * 0.54) };
@@ -210,7 +210,7 @@ async function dropInJar(a, seconds = 0.65) {
   a.swims = false; a.drops = true;
   // With the jar away, it jumps into the little one on the button.
   const { x, y, scale, angle } = a, isAway = jarOpen < 0.5, door = $("breed").getBoundingClientRect(), inside = jar.x + jar.w * between(0.2, 0.8);
-  const tx = isAway ? door.left + 26 : inside, ty = isAway ? door.top + door.height / 2 : jar.y + jar.h * 0.55, last = isAway ? 22 : jarScale(a);
+  const tx = isAway ? door.left + 22 : inside, ty = isAway ? door.top + door.height / 2 : jar.y + jar.h * 0.55, last = isAway ? 22 : jarScale(a);
   await tween(seconds, (t) => {
     a.x = x + (tx - x) * t; a.y = y + (ty - y) * t * t - Math.sin(t * Math.PI) * 90;
     a.scale = scale + (last - scale) * t; a.angle = angle + (Math.PI * 2 - angle) * ease(t);
@@ -231,7 +231,7 @@ function moveJar(dt) {
   const before = jar.y; jarOpen = next; jar.y = jarTop();
   for (const a of inJar) if (a.swims) a.y += jar.y - before;
   for (const a of actors) if (!a.swims && !a.drops) { if (a === runner && !a.running && !meeting) Object.assign(a, fit(a)); else if (a.lane) setLane(a, a.scale); }
-  placeWords(); showQueue();
+  placeWords();
 }
 
 function swim(dt) {
@@ -403,23 +403,26 @@ async function watchTape() {
 }
 
 // --- breeding on request ---
+/** Unfolds a button in the margin for a moment. On a touch screen nothing hovers, so a tap does this too. */
+const told = new Map();
+function tell(button, ms = 1400) {
+  button.classList.add("told"); clearTimeout(told.get(button));
+  told.set(button, setTimeout(() => button.classList.remove("told"), ms));
+}
 let hintUntil = 0;
 function showQueue() {
-  const isUp = jarOpen > 0 && W >= 700;
   $("breed").children[1].textContent = now < hintUntil ? "Złap najpierw dwa" : queued ? `Gody: ${queued} w kolejce` : "Gody"; $("breed").children[2].textContent = inJar.length || "";
-  $("breed").style.left = `${isUp ? W - 16 + (jar.x + jar.w - W) * jarOpen : W - 16}px`; $("breed").style.top = `${isUp ? Math.min(H - 69, jar.y + 16) : H - 69}px`;
 }
 /** Every press asks for one more couple. It starts as soon as the creature on stage is done. */
 function askToBreed() {
   if (!hasStarted) return;
   openJar();
-  if (inJar.length < 2) { hintUntil = now + 2.5; showQueue(); setTimeout(showQueue, 2700); return; }
+  if (inJar.length < 2) { hintUntil = now + 2.5; tell($("breed"), 2500); showQueue(); setTimeout(showQueue, 2700); return; }
   queued = Math.min(QUEUE_LIMIT, queued + 1);
   if (winding !== null) windTo(tape.length);
   showQueue();
 }
 $("breed").onclick = () => { askToBreed(); $("breed").blur(); };
-addEventListener("resize", showQueue);
 
 /** Two from the jar, strangers if there are any left, swim up to each other. */
 async function matchmake() {
@@ -595,7 +598,7 @@ try { isLoud = localStorage.getItem(SAVE_SOUND) === "on"; } catch {}
 const mutes = document.querySelectorAll(".mute");
 function showSound() {
   letThemSpeak(isLoud);
-  for (const b of mutes) { b.setAttribute("aria-pressed", isLoud); b.setAttribute("aria-label", "Odgłosy zwierząt"); b.lastElementChild.textContent = isLoud ? "odgłosy" : "bez odgłosów"; }
+  for (const b of mutes) { b.setAttribute("aria-pressed", isLoud); b.setAttribute("aria-label", "Odgłosy zwierząt"); b.lastElementChild.textContent = isLoud ? "wycisz odgłosy" : "włącz odgłosy"; }
 }
 function switchSound() {
   isLoud = !isLoud;
@@ -605,6 +608,7 @@ function switchSound() {
   if (isLoud && hasStarted && !hall.isOpen && runner && actors.has(runner) && !runner.caught && !meeting) say(runner);
 }
 for (const b of mutes) b.onclick = () => { switchSound(); b.blur(); };
+for (const b of $("margin").children) b.addEventListener("pointerup", () => tell(b));
 showSound();
 addEventListener("keydown", (e) => {
   if (hall.isOpen || e.metaKey || e.ctrlKey || e.altKey) return;
@@ -695,6 +699,15 @@ function loop(time) {
   drawSpit(dt);
 }
 requestAnimationFrame(loop);
+
+// The eyes in the title follow the pointer.
+addEventListener("pointermove", ({ clientX, clientY }) => {
+  if ($("start").hidden) return;
+  for (const eye of document.querySelectorAll("#title .eye")) {
+    const { left, top, width, height } = eye.firstChild.getBoundingClientRect(), dx = clientX - left - width / 2, dy = clientY - top - height / 2, far = Math.hypot(dx, dy) || 1, reach = Math.min(1, far / 60) * 42;
+    eye.lastChild.setAttribute("transform", `translate(${dx / far * reach} ${dy / far * reach})`);
+  }
+});
 
 let hasStarted = false;
 drawTape(); showQueue();

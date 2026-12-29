@@ -7,7 +7,7 @@ Nonsense Polish words that come alive. Each word is the genome of a creature: it
 - Wild creatures run in, one at a time, and show their word. Catch the ones you like.
 - Press "Gody" to open the jar and mate two of them. You vote on whether it is worth it. The second vote comes from a bot for now.
 - Kinds evolve. Two of the same kind have a child one step up, from "normalne" to "odjechane" to "zwierzaki". In a mixed couple the child takes the more evolved kind.
-- The calendar counts only while the game runs. A day takes 40 seconds, and 8 days make one eon.
+- The calendar counts only while the game runs. A day takes 40 seconds. The era is named after the most evolved organisms born so far: pierwotniaki (Protozoa), bezkręgowce (Invertebrata), kręgowce (Vertebrata).
 - "Na wieki!" hangs a word in the hall of fame, where everyone can vote on it.
 
 Keys: space catches, `G` mates, `P` pauses, `F` hangs a word in the hall, `M` switches the noises, and the arrows wind the tape or vote.
@@ -26,7 +26,9 @@ pnpm db:local
 pnpm dev
 ```
 
-Then open http://localhost:4173/.
+Then open http://localhost:4020/.
+
+The port is unusual on purpose. Browsers keep offline copies of web apps by address, so a port shared with another project can show that project instead.
 
 ## What is where
 

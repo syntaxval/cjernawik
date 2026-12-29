@@ -1,13 +1,13 @@
 // The calendar: a small window in which the sun and the moon take turns.
 export const DAY = 40; // seconds
-const MOON = 8; // days from one new moon to the next. That is also one eon.
+const MOON = 8; // days from one new moon to the next
 const WEEK = ["poniedziorek", "wtośroda", "śrowartek", "czwapiątek", "piąbota", "soniela", "niedziałek"];
 const BLUE = "#1d31a8";
 
 /** Reads the calendar. A day starts at sunrise, and its second half is the night. */
 export function date(age) {
   const day = Math.floor(age / DAY), part = (age / DAY) % 1;
-  return { day: day + 1, weekday: WEEK[day % 7], eon: Math.floor(day / MOON) + 1, part, isNight: part >= 0.5, moon: ((day + 2) % MOON) / MOON };
+  return { day: day + 1, weekday: WEEK[day % 7], part, isNight: part >= 0.5, moon: ((day + 2) % MOON) / MOON };
 }
 /** From 0 at day to 1 at night, with a soft dusk and dawn. */
 export function darkness(age) {
