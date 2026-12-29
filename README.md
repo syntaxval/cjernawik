@@ -30,9 +30,19 @@ Then open http://localhost:4020/.
 
 The port is unusual on purpose. Browsers keep offline copies of web apps by address, so a port shared with another project can show that project instead.
 
+## Put it online
+
+The game lives at https://cjernawik.pages.dev. This publishes the current folder:
+
+```bash
+pnpm run deploy
+```
+
+If there are new files in `migrations/`, run `pnpm db:live` first.
+
 ## What is where
 
 - `site/` is the game: plain JavaScript modules and Canvas, with no build step.
 - `site/evolution.js` holds the rules for kinds, and `site/sky.js` the calendar.
 - `site/v1/` to `site/v10/` are earlier versions, from when it was called Kleksy. They still run, at `/v1/` to `/v10/`.
-- `worker/` is the hall of fame API, a Cloudflare Worker. `migrations/` is its D1 database.
+- `functions/` connects `/api/*` on Cloudflare Pages to `worker/`, which is the hall of fame API. `migrations/` is its D1 database.

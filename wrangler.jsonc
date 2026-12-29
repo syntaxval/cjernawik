@@ -1,10 +1,8 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "cjernawik",
-  "main": "worker/index.js",
+  "pages_build_output_dir": "site",
   "compatibility_date": "2026-08-15",
-  "assets": { "directory": "site", "run_worker_first": ["/api/*"] },
-  // The real id comes from `wrangler d1 create cjernawik`, when this goes online.
-  "d1_databases": [{ "binding": "DB", "database_name": "cjernawik", "database_id": "local-only", "migrations_dir": "migrations" }],
-  "ratelimits": [{ "name": "WRITES", "namespace_id": "4021", "simple": { "limit": 40, "period": 60 } }]
+  // The first id is the live database. The second one is only a name for the local copy.
+  "d1_databases": [{ "binding": "DB", "database_name": "cjernawik", "database_id": "43670920-e0f5-4243-8203-2de29d358315", "preview_database_id": "local-only", "migrations_dir": "migrations" }]
 }

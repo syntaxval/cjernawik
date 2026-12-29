@@ -4,6 +4,7 @@ const LOOKS = ["normal", "crazy", "animal"];
 const DRAWING = 2; // the same as in creature.js
 const MOST_SHOWN = 300;
 const YEAR = 31_536_000;
+const WRITES_PER_MINUTE = 40;
 
 const json = (body, status = 200, headers = {}) => Response.json(body, { status, headers: { "Cache-Control": "no-store", ...headers } });
 
@@ -26,8 +27,18 @@ async function readBody(request) {
   try { const body = await request.json(); return body && typeof body === "object" ? body : null; } catch { return null; }
 }
 
+async function isTooFast(DB, address) {
+  const minute = Math.floor(Date.now() / 60_000), bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${address} ${minute}`));
+  const who = Array.from(new Uint8Array(bytes), (b) => b.toString(16).padStart(2, "0")).join("");
+  const [, { results }] = await DB.batch([
+    DB.prepare("DELETE FROM writes WHERE minute < ?").bind(minute),
+    DB.prepare("INSERT INTO writes (who, minute, count) VALUES (?, ?, 1) ON CONFLICT DO UPDATE SET count = count + 1 RETURNING count").bind(who, minute),
+  ]);
+  return results[0].count > WRITES_PER_MINUTE;
+}
+
 export default {
-  async fetch(request, { DB, WRITES }) {
+  async fetch(request, { DB }) {
     const url = new URL(request.url), { id: voter, headers } = whoIs(request);
     const vote = url.pathname.match(/^\/api\/hall\/(\d{1,12})\/vote$/);
     const route = `${request.method} ${vote ? "vote" : url.pathname}`;
@@ -43,8 +54,7 @@ export default {
     if (route !== "POST /api/hall" && route !== "PUT vote") return json({ error: "Nie ma takiej strony." }, 404);
     // Other websites must not be able to vote with someone's cookie.
     if (!["same-origin", null].includes(request.headers.get("Sec-Fetch-Site"))) return json({ error: "Stąd nie można." }, 403);
-    const { success } = await WRITES.limit({ key: request.headers.get("CF-Connecting-IP") ?? "local" });
-    if (!success) return json({ error: "Za szybko. Odetchnij minutę." }, 429);
+    if (await isTooFast(DB, request.headers.get("CF-Connecting-IP") ?? "local")) return json({ error: "Za szybko. Odetchnij minutę." }, 429);
     const body = await readBody(request);
     if (!body) return json({ error: "Niezrozumiałe." }, 400);
 
