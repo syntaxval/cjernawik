@@ -4,5 +4,7 @@
   "pages_build_output_dir": "site",
   "compatibility_date": "2026-08-15",
   // The first id is the live database. The second one is only a name for the local copy.
-  "d1_databases": [{ "binding": "DB", "database_name": "cjernawik", "database_id": "43670920-e0f5-4243-8203-2de29d358315", "preview_database_id": "local-only", "migrations_dir": "migrations" }]
+  "d1_databases": [{ "binding": "DB", "database_name": "cjernawik", "database_id": "43670920-e0f5-4243-8203-2de29d358315", "preview_database_id": "local-only", "migrations_dir": "migrations" }],
+  // The rooms for several players live in their own worker, rooms/. Publish that one first.
+  "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "Room", "script_name": "cjernawik-rooms" }] }
 }

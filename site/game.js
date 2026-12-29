@@ -1,7 +1,7 @@
 import { openTaste } from "./taste.js";
 import { openWorld, canMate, SIZE } from "./world.js";
 import { grow, paint } from "./creature.js";
-import { level, ERAS, FIRSTS } from "./evolution.js";
+import { level, ERAS, FIRSTS, LADDER } from "./evolution.js";
 import { DAY, date, darkness, drawSky } from "./sky.js";
 import { showWord } from "./letters.js";
 import { reach, boardSize, drawHolder, drawBoard } from "./sign.js";
@@ -12,6 +12,7 @@ import { poem } from "./poem.js";
 import { person, lastName, fullName, nameTag } from "./names.js";
 import { hall, portrait } from "./hall.js";
 import { readLink } from "./link.js";
+import { readRoom, roomLink, newRoom, openRoom, openLobby } from "./net.js";
 
 const $ = (id) => document.getElementById(id);
 const canvas = $("page");
@@ -25,6 +26,9 @@ const SAVE = "cjernawik-jar", SAVE_TAPE = "cjernawik-tape", SAVE_PARENTS = "cjer
 const SAVE_LOOKS = "cjernawik-looks", SAVE_TIME = "cjernawik-time", SAVE_WORLD = "cjernawik-world", SAVE_TASTE = "cjernawik-taste";
 // The game used to be called Kleksy. Its jar and tape move in, and the old versions keep their own.
 try { for (const key of [SAVE, SAVE_TAPE, SAVE_PARENTS, SAVE_SOUND]) { const old = localStorage.getItem(key.replace("cjernawik", "kleksy")); if (old !== null && localStorage.getItem(key) === null) localStorage.setItem(key, old); } } catch {}
+// In a room the world belongs to everyone there, so nothing of it touches the saved game of this browser.
+const ROOM = readRoom();
+const store = ROOM ? { getItem: () => null, setItem() {} } : { getItem: (key) => localStorage.getItem(key), setItem: (key, value) => localStorage.setItem(key, value) };
 const TAPE_LIMIT = 60;
 const QUIET = 20; // At least this many creatures come by between two night matings.
 const QUEUE_LIMIT = 5;
@@ -33,22 +37,22 @@ const RUN_IN = [900, 1250], SNEAK_OUT = [70, 115];
 
 // What each word grew into. Words that are not here are wild, so they are the simplest kind.
 let looks = {};
-try { looks = JSON.parse(localStorage.getItem(SAVE_LOOKS)) ?? {}; } catch {}
+try { looks = JSON.parse(store.getItem(SAVE_LOOKS)) ?? {}; } catch {}
 const lookOf = (word) => world?.look(word) ?? looks[word] ?? "normal";
 function rememberLook(word, look) {
   looks[word] = look;
   // Only words that can still come back are worth keeping.
   looks = Object.fromEntries(Object.entries(looks).filter(([w]) => w === word || tape.includes(w)));
-  try { localStorage.setItem(SAVE_LOOKS, JSON.stringify(looks)); } catch {}
+  try { store.setItem(SAVE_LOOKS, JSON.stringify(looks)); } catch {}
 }
 
 // --- the calendar ---
 // It counts only while the game runs. `era` is the kind that more than half of the world has reached, and it never goes back.
 // `quiet` counts the creatures that came by since the last night mating.
 let age = 0, era = 0, savedAt = 0, quiet = 0;
-try { const saved = JSON.parse(localStorage.getItem(SAVE_TIME)); if (Number.isFinite(saved?.age)) { age = savedAt = saved.age; era = ERAS[saved.era] ? saved.era : 0; quiet = saved.quiet || 0; } } catch {}
-function saveTime() { savedAt = age; try { localStorage.setItem(SAVE_TIME, JSON.stringify({ age, era, quiet })); } catch {} }
-let shownDate;
+try { const saved = JSON.parse(store.getItem(SAVE_TIME)); if (Number.isFinite(saved?.age)) { age = savedAt = saved.age; era = ERAS[saved.era] ? saved.era : 0; quiet = saved.quiet || 0; } } catch {}
+function saveTime() { savedAt = age; try { store.setItem(SAVE_TIME, JSON.stringify({ age, era, quiet })); } catch {} }
+let shownDate, shownMany;
 function showDate() {
   const { day, weekday } = date(age), next = Math.min(era + 1, ERAS.length - 1), many = world.count(next), text = `${day} ${era} ${many}`;
   drawSky($("sky"), age);
@@ -57,9 +61,10 @@ function showDate() {
   if (text === shownDate) return;
   $("day").textContent = `Dzień ${day}`; $("weekday").textContent = `, ${weekday}`; $("era").textContent = ERAS[era].name; $("era").title = ERAS[era].latin;
   // A new era needs more than half of the world. After the last one there is nothing left to count.
-  const goal = Math.floor(SIZE / 2) + 1, left = Math.max(0, goal - many);
-  $("progress").hidden = next === era; $("many").textContent = `do nowej ery: ${left}`; $("progress").style.setProperty("--done", Math.min(1, many / goal));
-  $("progress").title = `Nowa era zacznie się, gdy ${goal} z ${SIZE} stworków to będą ${ERAS[next].kind} albo wyżej. Teraz: ${many}.`;
+  const goal = Math.floor(SIZE / 2) + 1;
+  $("progress").hidden = next === era; $("many").textContent = `${Math.min(many, goal)} z ${goal} ${ERAS[next].name.slice(4)}`; $("progress").style.setProperty("--done", Math.min(1, many / goal));
+  if (shownMany !== undefined && many > shownMany) $("progress").animate([{ scale: "1" }, { scale: "1.25" }, { scale: "1" }], 500);
+  shownMany = many;
   if (shownDate && shownDate.split(" ")[0] !== String(day)) $("day").animate([{ transform: "none" }, { transform: "scale(1.35) rotate(-5deg)" }, { transform: "none" }], 400);
   shownDate = text;
 }
@@ -67,11 +72,16 @@ function passTime(dt) {
   if (hasStarted && winding === null && $("story").hidden) {
     const wasNight = date(age).isNight;
     age += dt;
-    if (!wasNight && date(age).isNight && !story && quiet >= QUIET && Math.random() < 0.5) mateAtNight();
+    if (!wasNight && date(age).isNight && !story && net.isHost && quiet >= QUIET && Math.random() < 0.5) mateAtNight();
   }
   if (age - savedAt > 3) saveTime();
   showDate();
 }
+/** Says what the calendar counts. */
+$("calendar").onclick = () => {
+  const next = era + 1, goal = Math.floor(SIZE / 2) + 1, many = world.count(next);
+  tellNews(ERAS[next] ? `W tym świecie żyje ${SIZE} stworków. ${ERAS[next].name[0].toUpperCase()}${ERAS[next].name.slice(1)} zacznie się, gdy ${goal} z nich to będą ${ERAS[next].kind}. Teraz jest ich ${many}. Rodzą się z godów.` : "To już ostatnia era.");
+};
 addEventListener("pagehide", () => { if (hasStarted) saveTime(); });
 
 let W = 0, H = 0, dpr = 1, jar, now = 0;
@@ -211,9 +221,10 @@ function burst(x, y, ink, count = 26, reach = 170) {
 
 // --- the jar ---
 const isInJar = (word) => inJar.some((a) => a.word === word);
-const save = () => { try { localStorage.setItem(SAVE, JSON.stringify(inJar.map((a) => a.word))); } catch {} showQueue(); };
+const save = () => { try { store.setItem(SAVE, JSON.stringify(inJar.map((a) => a.word))); } catch {} showQueue(); };
 const jarScale = (a) => Math.min(jar.h * 0.72, W * 0.3, 150) * (a.c.animal ? 0.8 : 1);
 function settle(a) {
+  if (inJar.some((one) => one !== a && one.word === a.word)) { actors.delete(a); return; }
   Object.assign(a, { scale: jarScale(a), angle: 0, stride: 0.25, speed: 4, pop: 0, vx: between(35, 75) * pick([-1, 1]), vy: between(-25, 25), swims: true, drops: false });
   if (!inJar.includes(a)) inJar.push(a);
   if (inJar.length > JAR_LIMIT) {
@@ -297,13 +308,15 @@ function swim(dt) {
 }
 
 // --- one creature runs across ---
-async function run() {
-  const way = pick([-1, 1]), a = runner = actor(nextVisitor(), { wild: true });
+async function run(given) {
+  const { word, way } = given ?? { word: nextVisitor(), way: pick([-1, 1]) };
+  if (!given) announce("run", { word, way });
+  const a = runner = actor(word, { wild: true });
   const big = fit(a), small = a.c.animal ? big.scale * 0.66 : Math.min(170, bigSize() * 0.6);
   setLane(a, small);
   const edge = offPage(a);
   Object.assign(a, { x: way > 0 ? -edge : W + edge, y: a.lane ? between(...a.lane) : stage(between(0.3, 0.6)), scale: small, stride: 1, speed: 36, angle: way * Math.PI / 2, running: 1, facing: way });
-  const isCut = () => a.caught || a.blown || winding !== null;
+  const isCut = () => a.caught || a.blown || winding !== null || scene;
   await scuttle(a, way, W / 2 - way * 60, between(...RUN_IN) * Math.max(0.5, Math.min(1.2, W / 1200)), isCut);
   record(a.word); quiet++;
   if (!isCut()) {
@@ -380,29 +393,29 @@ async function caught(a) {
 // Every word that came by, oldest first. `winding` is the place on the tape that is being looked at,
 // or null while new creatures keep coming.
 let tape = [], winding = null;
-try { tape = (JSON.parse(localStorage.getItem(SAVE_TAPE)) ?? []).filter((w) => typeof w === "string"); } catch {}
+try { tape = (JSON.parse(store.getItem(SAVE_TAPE)) ?? []).filter((w) => typeof w === "string"); } catch {}
 
 let parentsOf = {};
-try { parentsOf = JSON.parse(localStorage.getItem(SAVE_PARENTS)) ?? {}; } catch {}
+try { parentsOf = JSON.parse(store.getItem(SAVE_PARENTS)) ?? {}; } catch {}
 function rememberParents(word, a, b) {
   parentsOf[word] = [a, b];
   parentsOf = Object.fromEntries(Object.entries(parentsOf).slice(-200));
-  try { localStorage.setItem(SAVE_PARENTS, JSON.stringify(parentsOf)); } catch {}
+  try { store.setItem(SAVE_PARENTS, JSON.stringify(parentsOf)); } catch {}
 }
 
 // --- the world ---
 let taste;
-try { taste = openTaste(JSON.parse(localStorage.getItem(SAVE_TASTE))); } catch { taste = openTaste(); }
-function judge(word, isFunny, weight) { taste.judge(word, isFunny, weight); try { localStorage.setItem(SAVE_TASTE, JSON.stringify(taste.save())); } catch {} }
+try { taste = openTaste(JSON.parse(store.getItem(SAVE_TASTE))); } catch { taste = openTaste(); }
+function judge(word, isFunny, weight) { taste.judge(word, isFunny, weight); try { store.setItem(SAVE_TASTE, JSON.stringify(taste.save())); } catch {} }
 let world;
-try { world = openWorld(JSON.parse(localStorage.getItem(SAVE_WORLD)), JSON.parse(localStorage.getItem(SAVE)) ?? [], undefined, taste); } catch { world = openWorld(null, [], undefined, taste); }
+try { world = openWorld(JSON.parse(store.getItem(SAVE_WORLD)), JSON.parse(store.getItem(SAVE)) ?? [], undefined, taste); } catch { world = openWorld(null, [], undefined, taste); }
 if (world.isNew) { // Whoever was in the jar moves in, and the calendar starts from the first day.
   let settlers = [];
-  try { settlers = JSON.parse(localStorage.getItem(SAVE)) ?? []; } catch {}
+  try { settlers = JSON.parse(store.getItem(SAVE)) ?? []; } catch {}
   world = openWorld(null, settlers.filter((w) => typeof w === "string").slice(-JAR_LIMIT), (word) => looks[word] ?? "normal", taste);
   age = 0; era = world.era(); saveTime(); saveWorld();
 }
-function saveWorld() { try { localStorage.setItem(SAVE_WORLD, JSON.stringify(world.save())); } catch {} }
+function saveWorld() { try { store.setItem(SAVE_WORLD, JSON.stringify(world.save())); } catch {} }
 const family = (word) => parentsOf[word]?.map(lastName).join(" + ") ?? "";
 /** Whoever is on the page, in the jar or being looked at. They have no time for love. */
 const busyWords = () => [...inJar, ...actors, ...(named ? [named] : [])].map((a) => a.word);
@@ -413,18 +426,19 @@ function haveBabies(a, b) {
   for (const [word, was] of [...looksBefore, ...babies.map((w) => [w, look])]) rememberLook(word, was);
   for (const word of babies) rememberParents(word, a, b);
   saveWorld();
-  return { babies, isFirst: level(look) > highest, step: level(look) };
+  return { babies, look, isFirst: level(look) > highest, step: level(look) };
 }
 function mateAtNight() {
   const couple = world.couple(busyWords());
   if (!couple) return;
   quiet = 0;
   const parents = couple.map((word) => ({ word, look: lookOf(word) })), { babies } = haveBabies(...couple);
-  story = { parents, babies: babies.map((word) => ({ word, look: lookOf(word) })) };
+  story = { parents, babies: babies.map((word) => ({ word, look: lookOf(word) })), stanzas: poem(couple, babies) };
 }
 /** The night porter's poem about it, once the stage is free. Nobody new comes and the calendar stops until you have read it. */
 async function tellStory() {
-  const { parents, babies } = story, stanzas = poem(parents.map((p) => p.word), babies.map((p) => p.word));
+  const { parents, babies, stanzas } = story;
+  if (net.isHost) announce("story", { story });
   const portraits = (people, size) => people.map(({ word, look }) => { const c = grow(word, look), side = document.createElement("figure"), name = document.createElement("figcaption"); paint(c, size * 2, { phase: 5, stride: 0.2, pop: 0.6, look: [0, 0] }); c.canvas.style.width = `${size}px`; name.append(nameTag(word)); side.append(c.canvas, name); return side; });
   let i = 0;
   $("story-title").replaceChildren(nameTag(babies[0].word), " i ", nameTag(babies[1].word));
@@ -438,8 +452,8 @@ async function tellStory() {
   checkEra();
 }
 let story, isRead = false;
-$("read").onclick = () => { isRead = true; $("read").blur(); };
-$("story").onclick = (e) => { if (e.target === $("story")) isRead = true; };
+$("read").onclick = () => { act({ do: "read" }); $("read").blur(); };
+$("story").onclick = (e) => { if (e.target === $("story")) act({ do: "read" }); };
 function lullaby() {
   if (!audio) return;
   [659, 523, 587, 392, 523].forEach((pitch, i) => {
@@ -470,7 +484,7 @@ function nextVisitor() {
 function record(word) {
   tape.push(word);
   if (tape.length > TAPE_LIMIT) { tape.shift(); $("film").firstChild?.remove(); if (winding) winding--; }
-  try { localStorage.setItem(SAVE_TAPE, JSON.stringify(tape)); } catch {}
+  try { store.setItem(SAVE_TAPE, JSON.stringify(tape)); } catch {}
   const item = makeFrame(word);
   $("film").append(item); markTape();
   item.animate([{ transform: "translateY(-14px) scale(.3) rotate(-12deg)", opacity: 0 }, { transform: "scale(1.12) rotate(3deg)", opacity: 1, offset: 0.6 }, { transform: "none" }], { duration: 380, easing: "ease-out" });
@@ -498,7 +512,7 @@ function markTape() {
   $("play").setAttribute("aria-label", !isStopped ? "Zatrzymaj" : "Puść dalej");
 }
 function windTo(i) {
-  if (meeting || parade || !hasStarted || !tape.length) return;
+  if (net.isOn || meeting || parade || !hasStarted || !tape.length) return; // A room has one time for everyone.
   freeze(false);
   winding = i >= tape.length ? null : Math.max(0, i);
   markTape();
@@ -510,7 +524,7 @@ function wind(by) {
   const isPosing = runner && !runner.caught && runner.wild && named === runner && runner.running < 0.3;
   windTo(tape.length - (isPosing ? 2 : 1));
 }
-function playOrPause() { if (winding === null) freeze(!isFrozen); else windTo(tape.length); }
+function playOrPause() { if (winding === null) act({ do: "freeze", on: !isFrozen }); else windTo(tape.length); }
 
 // --- the pause ---
 // Everything stops where it is: the canvas, the calendar, the letters and the sounds.
@@ -522,7 +536,7 @@ function freeze(on) {
   $("frozen").hidden = !on; document.body.classList.toggle("frozen", on);
   markTape();
 }
-$("frozen").onclick = () => freeze(false);
+$("frozen").onclick = () => act({ do: "freeze", on: false });
 
 // --- a new world ---
 /** Forgets everything in this browser. The hall of fame is on the server, so it stays. */
@@ -531,7 +545,7 @@ function wipe() {
   try {
     for (const key of [SAVE_LOOKS, SAVE_TIME, SAVE_WORLD, SAVE_TASTE]) localStorage.removeItem(key);
     // These stay as empty ones. If they were missing, the jar and tape from Kleksy would move in again.
-    for (const [key, empty] of [[SAVE, "[]"], [SAVE_TAPE, "[]"], [SAVE_PARENTS, "{}"], [SAVE_SOUND, "off"]]) localStorage.setItem(key, empty);
+    for (const [key, empty] of [[SAVE, "[]"], [SAVE_TAPE, "[]"], [SAVE_PARENTS, "{}"]]) localStorage.setItem(key, empty);
   } catch {}
   location.reload();
 }
@@ -580,9 +594,8 @@ function askToBreed() {
   if (!meeting) openJar();
   const lonely = inJar.length < 2 || !inJar.some((a) => canMate(a.word, inJar[0].word));
   if (lonely) { hintUntil = now + 2.5; tell($("breed"), 2500); showQueue(); wait(2.7).then(showQueue); return; }
-  queued = Math.min(QUEUE_LIMIT, queued + 1);
   if (winding !== null) windTo(tape.length);
-  showQueue();
+  act({ do: "gody" });
 }
 $("breed").onclick = () => { askToBreed(); $("breed").blur(); };
 
@@ -622,21 +635,35 @@ async function matchmake() {
   // Equals like each other best, because only they have a child of a higher kind.
   const free = strangers.length ? strangers : couples, equals = free.filter(([a, b]) => lookOf(a.word) === lookOf(b.word));
   pair = pick(equals.length && Math.random() < 0.75 ? equals : free);
-  const [a, b] = pair;
   showQueue();
+  announce("match", { words: pair.map((a) => a.word) });
   caption();
   await hook(pair);
   await meet(pair);
 }
 
 // --- two of them met ---
-let myVote;
-const vote = (answer) => { if (meeting && myVote === undefined) myVote = answer; };
+const VOTING = 20, PATIENCE = 45; // seconds after the first vote, and without any vote
+let ballot = { n: -1, votes: new Map() }, outcome;
+const vote = (isYes) => { if (meeting && $("vote").style.visibility === "visible") act({ do: "vote", n: current.n, isYes }); };
+function countVotes() {
+  const all = [...ballot.votes.values()], yes = all.filter(Boolean).length;
+  return { yes, no: all.length - yes, missing: net.players.filter((id) => !ballot.votes.has(id)).length };
+}
+/** The numbers on the buttons, and how many are still thinking. */
+function showVotes(left) {
+  const { yes, no, missing } = countVotes(), mine = ballot.votes.get(net.you);
+  $("yes").firstChild.textContent = `Warto!${net.isOn ? ` ${yes}` : ""}`; $("no").firstChild.textContent = `Szkoda czasu${net.isOn ? ` ${no}` : ""}`;
+  $("yes").setAttribute("aria-pressed", mine === true); $("no").setAttribute("aria-pressed", mine === false);
+  if (net.isOn) { const text = `Wpadły na siebie. Warto? Głosy: ${yes + no} z ${yes + no + missing}${left === undefined ? "" : `, zostało ${left} s`}`; if ($("note").textContent !== text) $("note").textContent = text; }
+}
 $("yes").onclick = () => vote(true); $("no").onclick = () => vote(false);
 
 async function meet([a, b]) {
   openJar(); await until(() => jarOpen === 1);
-  meeting = true; closeAt = 0; myVote = undefined; markTape();
+  meeting = true; closeAt = 0; markTape();
+  const { n } = current;
+  if (ballot.n !== n) ballot = { n, votes: new Map() };
   a.mates.add(b); b.mates.add(a);
   if (a.x > b.x) [a, b] = [b, a];
   a.swims = b.swims = false;
@@ -662,20 +689,33 @@ async function meet([a, b]) {
   const plain = [a, b].filter((one) => !one.c.animal);
   caption((plain.length === 1 ? plain : [a, b]).map((one) => one.word), "Wpadły na siebie. Warto?");
   $("vote").style.visibility = "visible";
-  let friend; // The second player is a coin for now.
-  wait(between(1, 3)).then(() => { friend = Math.random() < 0.6; if (myVote === undefined) $("note").textContent = "Wpadły na siebie. Warto? (kolega już wie)"; });
-  await until((gone) => { if (jarOpen) measure(); a.scale = ends[0].scale; b.scale = ends[1].scale; a.y = ends[0].y + Math.sin(gone * 5) * 7; b.y = ends[1].y + Math.sin(gone * 5 + 2) * 7; a.angle = lean + Math.sin(gone * 3) * 0.6 * lean; b.angle = -lean + Math.sin(gone * 3.4) * 0.6 * lean; return myVote !== undefined; });
+  let result, firstAt;
+  await until((gone) => {
+    if (jarOpen) measure(); a.scale = ends[0].scale; b.scale = ends[1].scale; a.y = ends[0].y + Math.sin(gone * 5) * 7; b.y = ends[1].y + Math.sin(gone * 5 + 2) * 7; a.angle = lean + Math.sin(gone * 3) * 0.6 * lean; b.angle = -lean + Math.sin(gone * 3.4) * 0.6 * lean;
+    if (ballot.votes.size) firstAt ??= gone;
+    const left = firstAt === undefined ? undefined : Math.max(0, Math.ceil(VOTING - gone + firstAt));
+    showVotes(left);
+    if (outcome?.n === n) { result = outcome; return true; }
+    // The host counts. If it leaves, the next one does.
+    return net.isHost && (ballot.votes.size > 0 && (!countVotes().missing || !left) || net.isOn && gone > PATIENCE);
+  });
   $("vote").style.visibility = "hidden";
-  if (friend === undefined) { $("note").textContent = "Kolega się zastanawia..."; await until(() => friend !== undefined); }
-  const text = (v) => (v ? "warto" : "szkoda czasu");
-  $("note").textContent = `Ty: ${text(myVote)}. Kolega (na razie bot): ${text(friend)}.`;
-  await wait(1.5);
-  const sneaky = myVote !== friend && Math.random() < 0.5;
-  if ((myVote && friend) || sneaky) {
-    if (sneaky) { $("note").textContent = "Zdania podzielone. Zrobiły to po kryjomu."; await wait(1.4); }
-    await procreate(a, b);
+  const looksBefore = [a, b].map((one) => [one.word, lookOf(one.word)]);
+  if (!result) {
+    const { yes, no } = countVotes(), isTie = yes === no && yes > 0, isYes = yes > no || isTie && Math.random() < 0.5;
+    result = { n, yes, no, isTie, isYes, ...(isYes && haveBabies(a.word, b.word)) };
+    if (net.isOn) net.send({ t: "do", do: "outcome", ...result, state: { world: world.save() } });
   } else {
-    $("note").textContent = myVote === friend ? "Zgodnie: szkoda czasu." : "Zdania podzielone. Rozeszły się.";
+    applyState(result.state);
+    if (result.isYes) { for (const [word, was] of [...looksBefore, ...result.babies.map((w) => [w, result.look])]) rememberLook(word, was); for (const word of result.babies) rememberParents(word, a.word, b.word); }
+  }
+  const { yes, no, isTie, isYes } = result;
+  if (net.isOn) { $("note").textContent = `Warto: ${yes}. Szkoda czasu: ${no}.${isTie ? " Remis!" : ""}`; await wait(1.5); }
+  if (isYes) {
+    if (isTie) { $("note").textContent = "Zdania podzielone. Zrobiły to po kryjomu."; await wait(1.4); }
+    await procreate(a, b, result);
+  } else {
+    $("note").textContent = isTie ? "Zdania podzielone. Rozeszły się." : yes + no ? "Szkoda czasu." : "Nikt nie głosował. Rozeszły się.";
     a.look = [-1, 0.3]; b.look = [1, 0.3]; a.pop = b.pop = 0;
     await wait(1.1);
     await Promise.all([dropInJar(a), dropInJar(b)]);
@@ -692,7 +732,7 @@ function passAway(a) {
   tween(1.3, (t) => { a.x = x + way * t * 160 + Math.sin(t * 12) * 14; a.y = y - ease(t) * H * 0.5; a.scale = Math.max(1, scale * (1 - t)); a.angle = way * t * 2; }).then(() => actors.delete(a));
 }
 
-async function procreate(a, b) {
+async function procreate(a, b, { babies, isFirst, step }) {
   const ax = a.x, bx = b.x, y = (a.y + b.y) / 2;
   await tween(0.3, (t) => { a.x = ax - 50 * ease(t); b.x = bx + 50 * ease(t); });
   await tween(0.16, (t) => { a.x = ax - 50 + (W / 2 - ax + 50) * t * t; b.x = bx + 50 + (W / 2 - bx - 50) * t * t; });
@@ -700,7 +740,6 @@ async function procreate(a, b) {
   a.stride = b.stride = 1; a.speed = b.speed = 40;
   await tween(1.5, (t) => { for (const one of [a, b]) { one.x = W / 2 + between(-1, 1) * 26 * t; one.y = y + between(-1, 1) * 18 * t; one.angle += between(-0.25, 0.3); } if (Math.random() < 0.3) burst(W / 2, y, pick([a, b]).c.inks[0], 2, 260); });
   splat(0.6); burst(W / 2, y, a.c.inks[0], 40, 300); burst(W / 2, y, b.c.inks[1], 40, 300);
-  const { babies, isFirst, step } = haveBabies(a.word, b.word);
   for (const one of [a, b]) { inJar.splice(inJar.indexOf(one), 1); passAway(one); }
   save();
   pair = undefined; // The stage belongs to the babies now.
@@ -724,10 +763,15 @@ async function procreate(a, b) {
 // --- input ---
 const isInReach = (a) => a.wild && !a.caught && !a.blown && !a.honoured && a.x > -60 && a.x < W + 60;
 /** Catches the creature whose word is on the page, also when it has already left. No aiming needed. */
-function take() {
-  if (!named || $("take").hidden) return;
-  if (actors.has(named) && isInReach(named)) named.caught = true;
-  else if (!named.caught) { const { word } = named; actors.delete(named); named = actor(word, { x: W / 2, y: stage(0.36), scale: 40 }); named.caught = true; caught(named); }
+function take() { if (named && !$("take").hidden) act({ do: "take", word: named.word }); }
+function doTake(word) {
+  if (isInJar(word) || world.isDead(word) || [...actors].some((a) => a.word === word && (a.caught || a.drops))) return;
+  const near = [...actors].find((a) => a.word === word && isInReach(a));
+  if (near) { near.caught = true; return; }
+  for (const a of actors) if (a.word === word) actors.delete(a);
+  const a = actor(word, { x: W / 2, y: stage(0.36), scale: 40, caught: true });
+  if (named?.word === word) named = a;
+  caught(a);
 }
 $("take").onclick = () => { take(); $("take").blur(); };
 /** The creature under the pointer that can be blown up. Animals are tall, so they are hit from the hooves up to the board. */
@@ -739,7 +783,7 @@ function targetAt(x, y) {
 canvas.addEventListener("pointermove", (e) => { canvas.style.cursor = targetAt(e.clientX, e.clientY) ? "crosshair" : ""; });
 canvas.addEventListener("pointerdown", ({ clientX: x, clientY: y }) => {
   const target = targetAt(x, y), distance = (a) => Math.hypot(a.x - x, a.y - y);
-  if (target) { if (!hall.isOpen) bomb(target); return; }
+  if (target) { if (!hall.isOpen) throwAt(target); return; }
   if (y < jar.y) { isJarWanted = false; return; }
   const poked = inJar.find((a) => jarOpen && a.swims && distance(a) < a.scale * 0.42);
   if (poked && !meeting && !runner?.talking) { keepOpen(5); poked.pop = 1; poked.shows = true; caption(poked.word, family(poked.word), poked); say(poked).then(() => { poked.pop = 0; return wait(1.8); }).then(() => { poked.shows = false; }); }
@@ -756,12 +800,19 @@ function photograph(a) {
   try { drawActor(a, 0); } finally { g = page; }
   return shot;
 }
+function moveIn(heir) {
+  rememberLook(heir.baby, heir.look);
+  const isBorn = heir.parents.length === 2;
+  if (isBorn) rememberParents(heir.baby, ...heir.parents);
+  tellNews(`Na to miejsce: ${fullName(heir.baby)}${isBorn ? ` (${heir.parents.map(lastName).join(" + ")})` : ""}`);
+}
 /** A hand throws something at a creature nobody laughs at. */
-async function bomb(a) {
+const throwAt = (a) => act({ do: "bomb", word: a.word, kind: forced ?? pickWeapon(lastWeapon) });
+async function bomb(a, kind = forced ?? pickWeapon(lastWeapon)) {
   if (!hasStarted || a.aimedAt || !actors.has(a)) return;
   a.aimedAt = true;
   const side = a.x > W / 2 ? -1 : 1, ex = W / 2 + side * Math.min(W * 0.36, 420), ey = H + 70, reach = Math.min(250, H * 0.3);
-  const hand = { x: ex, y: ey, turn: 0, pose: "grip", side, ex, ey }, b = { hand, kind: lastWeapon = forced ?? pickWeapon(lastWeapon), x: ex, y: ey, turn: 0, fuse: 1, isLit: false };
+  const hand = { x: ex, y: ey, turn: 0, pose: "grip", side, ex, ey }, b = { hand, kind: lastWeapon = kind, x: ex, y: ey, turn: 0, fuse: 1, isLit: false };
   const back = { x: ex + side * 50, y: H - reach * 0.75, turn: side * 0.8 }, front = { x: ex - side * 60, y: H - reach, turn: -side * 0.55 };
   const move = (to, seconds, bend = (t) => t) => { const from = { ...hand }; return tween(seconds, (t) => { for (const k of ["x", "y", "turn"]) hand[k] = from[k] + (to[k] - from[k]) * bend(t); }); };
   bombs.add(b);
@@ -787,8 +838,8 @@ async function bomb(a) {
   for (const ink of a.c.inks) burst(b.x, b.y, ink, 16, 240);
   judge(a.word, false);
   if (a === named || a === runner && !pair && !meeting) caption("", pick(WEAPONS[b.kind].says).replace("mu|jej", person(a.word).isWoman ? "jej" : "mu"));
-  const heir = world.blast(a.word);
-  if (heir) { rememberLook(heir.baby, heir.look); const isBorn = heir.parents.length === 2; if (isBorn) rememberParents(heir.baby, ...heir.parents); tellNews(`Na to miejsce: ${fullName(heir.baby)}${isBorn ? ` (${heir.parents.map(lastName).join(" + ")})` : ""}`); }
+  // In a room the host decides who is born, and the others hear about it.
+  if (net.isHost) { const heir = world.blast(a.word); if (heir) moveIn(heir); if (net.isOn) net.send({ t: "do", do: "heir", word: a.word, heir, state: { world: world.save() } }); }
   saveWorld(); markTape();
   Object.assign(hand, { x: ex, y: ey, turn: 0, pose: "thumb" }); bombs.add(b); b.isSpent = true;
   await move({ x: ex, y: H - reach * 0.55, turn: 0 }, 0.25, ease); await wait(0.6); await move({ x: ex, y: ey + 40, turn: 0 }, 0.25);
@@ -848,22 +899,34 @@ async function remember() {
   if (!named || isSaving || $("forever").hidden) return;
   const { word } = named;
   if (hall.has(word)) return hall.open(word);
-  isSaving = true;
-  // On a phone the carpet needs the middle of the page, so this goes under the name, where the buttons were. For an animal that is under the carpet.
-  shout("Panie Sławku, Panie Sławku!", [143, 90, 0], 3.8, W > 560 ? "" : `${named.c.animal ? H - 80 : $("words").getBoundingClientRect().bottom + 12}px`);
-  // Only the one on stage gets the whole ceremony. From the jar there is just a photo.
-  const star = named, isOnStage = !isCalm.matches && actors.has(star) && !star.swims && !star.drops && !star.caught && !star.aimedAt && (star === runner || meeting);
-  let finish;
-  if (isOnStage) { star.honoured = true; parade = { open: 0 }; showDeeds(); }
+  if (act({ do: "hold", word }) === false) return;
   try {
-    const { legend, isNew } = await hall.remember(word, lookOf(word), parentsOf[word]);
+    const { legend: { id, look, drawing }, isNew } = await hall.remember(word, lookOf(word), parentsOf[word]);
+    act({ do: "legend", word, isNew, legend: { word, id, look, drawing } });
+  } catch (error) { act({ do: "failed", word, text: error.message }); }
+}
+let answer = () => {}; // Tells the ceremony what the hall said.
+async function celebrate(word) {
+  if (isSaving) return;
+  isSaving = true;
+  const star = named?.word === word ? named : [...actors].find((a) => a.word === word);
+  // On a phone the carpet needs the middle of the page, so this goes under the name, where the buttons were. For an animal that is under the carpet.
+  shout("Panie Sławku, Panie Sławku!", [143, 90, 0], 3.8, W > 560 ? "" : `${star?.c.animal ? H - 80 : $("words").getBoundingClientRect().bottom + 12}px`);
+  // Only the one on stage gets the whole ceremony. From the jar there is just a photo.
+  const isOnStage = star && !isCalm.matches && actors.has(star) && !star.swims && !star.drops && !star.caught && !star.aimedAt && (star === runner || meeting);
+  if (isOnStage) { star.honoured = true; parade = { open: 0 }; showDeeds(); }
+  const said = await new Promise((done) => { answer = (m) => { if (m.word === word) done(m); }; wait(12).then(() => done({ text: "Galeria nie odpowiada." })); });
+  let finish;
+  if (said.legend) {
     judge(word, true, 2);
-    if (named?.word === word) { showDeeds(); if (!isNew) $("note").textContent = `Ktoś był szybszy. Wisi jako nr ${legend.id}.`; }
+    if (!hall.has(word)) await hall.load().catch(() => {});
+    if (named?.word === word) { showDeeds(); if (!said.isNew) $("note").textContent = `Ktoś był szybszy. Wisi jako nr ${said.legend.id}.`; }
     if (isOnStage) finish = await march(star);
-    fanfare(); await hang(legend);
-  } catch (error) { if (named?.word === word) $("note").textContent = `Nie udało się: ${error.message}`; }
+    fanfare(); await hang(said.legend);
+  } else if (named?.word === word) $("note").textContent = `Nie udało się: ${said.text}`;
   await finish?.();
-  star.honoured = false; parade = undefined; isSaving = false; showDeeds();
+  if (star) star.honoured = false;
+  parade = undefined; isSaving = false; showDeeds();
 }
 /** A flash, a framed photo, and up it goes to the gallery. */
 async function hang({ word, look, id, drawing }) {
@@ -914,7 +977,7 @@ $("enter").onclick = () => {
   caption(); actors.clear(); runner = undefined; $("start").hidden = false; $("go").focus();
 };
 // The game is saved all the time, so a new link in the address bar can simply start the page again.
-addEventListener("hashchange", () => { if (readLink()) location.reload(); });
+addEventListener("hashchange", () => { if (readRoom() || readLink()) location.reload(); });
 
 /** Draws everyone again, once the hall has told which words have an older face. */
 function regrow() {
@@ -944,15 +1007,15 @@ showSound();
 addEventListener("keydown", (e) => {
   if (hall.isOpen || $("wipe").open || e.metaKey || e.ctrlKey || e.altKey) return;
   if (isFrozen) { // A pause waits only for its end.
-    if (["p", " ", "Escape"].includes(e.key)) { e.preventDefault(); freeze(false); }
+    if (["p", " ", "Escape"].includes(e.key)) { e.preventDefault(); act({ do: "freeze", on: false }); }
     if (e.key === "ArrowLeft") wind(-1);
     if (e.key === "ArrowRight") wind(1);
     return;
   }
-  if (!$("story").hidden) { if (e.key === " " || e.key === "Escape") { e.preventDefault(); isRead = true; } return; }
+  if (!$("story").hidden) { if (e.key === " " || e.key === "Escape") { e.preventDefault(); act({ do: "read" }); } return; }
   if (e.key === "f") remember();
   if (e.key === " " && !meeting) { e.preventDefault(); take(); }
-  if (e.key === "d" && named && isInReach(named)) bomb(named);
+  if (e.key === "d" && named && isInReach(named)) throwAt(named);
   if (e.key === "m") switchSound();
   if (e.key === "p") playOrPause();
   if (e.key === "g") askToBreed();
@@ -961,6 +1024,124 @@ addEventListener("keydown", (e) => {
   if (e.key === "ArrowLeft") meeting ? vote(true) : wind(-1);
   if (e.key === "ArrowRight") meeting ? vote(false) : wind(1);
 });
+
+// --- playing together ---
+// One browser, the host, runs the world. It tells the others which scene comes next and what the world looks like.
+// Everything a player does goes to everyone in the room, in the same order. Alone, it all stays here.
+let current = { n: 0 }, scene; // `scene` is one from the host that has not been played yet.
+const isWord = (w) => typeof w === "string" && /^[a-ząćęłńóśźż]{2,24}$/.test(w), words = (list) => (Array.isArray(list) ? list.filter(isWord) : []);
+const isPerson = (p) => isWord(p?.word) && LADDER.includes(p.look);
+
+const net = openRoom(ROOM, {
+  people(before) {
+    showCrowd();
+    if (hasStarted && before.here !== net.here) tellNews(`${before.here < net.here ? "Ktoś dołączył" : "Ktoś wyszedł"}. W pokoju: ${people(net.here)}.`);
+    if (net.isHost && isFrozen) act({ do: "freeze", on: true }); // for those who have just come
+  },
+  scene(next) { if (hasStarted && Number.isInteger(next?.n) && next.n > current.n) scene = next; }, // An old one would undo what has happened since.
+  act: perform,
+  status(isUp) { if (hasStarted && !isUp) tellNews("Zerwało się połączenie. Łączę jeszcze raz..."); },
+});
+
+/** Does something here, or in the whole room. Returns false when the room cannot be reached. */
+function act(message) { return net.isOn ? net.send({ t: "do", ...message }) : perform({ ...message, from: net.you, isFromHost: true }); }
+function perform(m) {
+  if (!hasStarted || m.word !== undefined && !isWord(m.word)) return;
+  const isMine = m.from === net.you;
+  if (m.do === "freeze") freeze(Boolean(m.on));
+  else if (m.do === "read") isRead = true;
+  else if (m.do === "vote" && Number.isInteger(m.n)) { if (ballot.n !== m.n) { if (m.n < ballot.n) return; ballot = { n: m.n, votes: new Map() }; } ballot.votes.set(m.from, Boolean(m.isYes)); }
+  else if (m.do === "legend" && LADDER.includes(m.legend?.look) && isWord(m.legend.word) || m.do === "failed") answer(m);
+  else if (m.do === "outcome" && m.isFromHost && !isMine) { if (!m.isYes || words(m.babies).length === 2 && LADDER.includes(m.look)) outcome = m; }
+  else if (m.do === "heir" && m.isFromHost && !isMine) { applyState(m.state); if (isWord(m.heir?.baby) && LADDER.includes(m.heir.look)) moveIn({ ...m.heir, parents: words(m.heir.parents) }); markTape(); }
+  // A hidden page draws nothing. It would do all of these at once when it comes back.
+  else if (net.isOn && document.hidden) return;
+  else if (m.do === "take") doTake(m.word);
+  else if (m.do === "bomb") { const a = [...actors].find((one) => one.word === m.word && isInReach(one)); if (a && WEAPONS[m.kind]) bomb(a, m.kind); }
+  else if (m.do === "gody") { queued = Math.min(QUEUE_LIMIT, queued + 1); openJar(); showQueue(); }
+  else if (m.do === "hold") celebrate(m.word);
+}
+
+function getState() {
+  const known = new Set([...tape.slice(-20), ...inJar.map((a) => a.word), ...world.people.map((p) => p.word)]), only = (all) => Object.fromEntries(Object.entries(all).filter(([word]) => known.has(word)));
+  return { world: world.save(), jar: inJar.map((a) => a.word), tape: tape.slice(-20), parents: only(parentsOf), looks: only(looks), age, era, quiet, queued };
+}
+/** Takes over what the host sent. Parts that are missing or make no sense stay as they are. */
+function applyState(state) {
+  if (!state || typeof state !== "object") return;
+  const pairs = (all, isFine) => Object.entries(all ?? {}).filter(([word, value]) => isWord(word) && isFine(value));
+  if (state.world?.people?.every?.(isPerson)) {
+    const next = openWorld({ people: state.world.people, dead: words(state.world.dead), blasted: words(state.world.blasted) }, [], undefined, taste);
+    if (!next.isNew) world = next;
+  }
+  if (state.looks) looks = { ...looks, ...Object.fromEntries(pairs(state.looks, (look) => LADDER.includes(look))) };
+  if (state.parents) parentsOf = { ...parentsOf, ...Object.fromEntries(pairs(state.parents, (two) => words(two).length === 2)) };
+  if (state.tape && words(state.tape).join() !== tape.slice(-20).join()) { tape = words(state.tape).slice(-TAPE_LIMIT); drawTape(); }
+  if (Number.isFinite(state.age) && Math.abs(state.age - age) > 1.5) age = state.age;
+  if (Number.isFinite(state.quiet)) quiet = state.quiet;
+  if (Number.isInteger(state.queued)) queued = Math.max(0, Math.min(QUEUE_LIMIT, state.queued));
+  if (state.jar) {
+    const jarred = words(state.jar).slice(-JAR_LIMIT);
+    for (const a of [...inJar]) if (!jarred.includes(a.word)) { inJar.splice(inJar.indexOf(a), 1); actors.delete(a); }
+    for (const word of jarred) if (!isInJar(word) && ![...actors].some((a) => a.word === word && a.drops)) settle(actor(word, { x: jar.x + jar.w * Math.random(), y: jar.y + jar.h * 0.5 }));
+    showQueue();
+  }
+  if (ERAS[state.era] && !hasFollowed) { era = state.era; hasFollowed = true; } else if (state.era !== undefined) checkEra();
+}
+let hasFollowed = false; // The first scene brings the era. After that a new one is celebrated.
+
+function announce(kind, more) {
+  current = { n: current.n + 1, kind, ...more };
+  if (net.isOn && net.isHost) net.send({ t: "scene", scene: { ...current, state: getState() } });
+}
+/** The next scene from the host, for everyone else. */
+async function follow() {
+  await until((gone) => { if (gone > 25 && gone % 5 < 0.05) net.send({ t: "stuck" }); return scene || net.isHost; });
+  if (!scene) return;
+  const next = scene; scene = undefined;
+  applyState(next.state);
+  current = next;
+  if (net.isHost) return; // It was only the last thing that the room remembered.
+  if (next.kind === "run" && isWord(next.word)) await run({ word: next.word, way: next.way === 1 ? 1 : -1 });
+  else if (next.kind === "match") {
+    const couple = words(next.words).map((word) => inJar.find((a) => a.word === word)).filter(Boolean);
+    if (couple.length !== 2) return;
+    openJar(); await until(() => jarOpen === 1);
+    pair = couple; caption(); await hook(pair); await meet(pair);
+  } else if (next.kind === "story" && next.story?.parents?.every?.(isPerson) && next.story.babies?.every?.(isPerson) && Array.isArray(next.story.stanzas)) {
+    story = { parents: next.story.parents.slice(0, 2), babies: next.story.babies.slice(0, 2), stanzas: next.story.stanzas.slice(0, 6).map((lines) => (Array.isArray(lines) ? lines.slice(0, 10).map((line) => String(line).slice(0, 90)) : [])) };
+    await tellStory();
+  }
+}
+
+// How many are here. The lobby counts everyone who has the site open.
+let online = 0;
+const people = (n) => `${n} ${n === 1 ? "osoba" : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? "osoby" : "osób"}`;
+function showCrowd() {
+  const isKnown = net.isOn ? net.isUp : online > 0;
+  $("crowd").hidden = !isKnown; $("crowd").children[2].textContent = net.isOn ? net.here : online;
+  $("crowd").children[1].textContent = net.isOn ? `W pokoju: ${net.here}${online ? `, na stronie: ${online}` : ""}` : `Na stronie: ${people(online)}`;
+  $("online").textContent = online ? `Teraz na stronie: ${people(online)}` : "";
+  $("room-people").textContent = net.isUp ? `W pokoju: ${people(net.here)}, ${net.players.length ? `gra już ${net.players.length}` : "nikt jeszcze nie gra"}.` : "Łączę z pokojem...";
+}
+openLobby((count) => { online = count; showCrowd(); });
+async function copyRoom() {
+  try { await navigator.clipboard.writeText(roomLink(ROOM)); return true; } catch { prompt("Link do pokoju:", roomLink(ROOM)); return false; }
+}
+if (ROOM) {
+  document.body.classList.add("room");
+  $("room").hidden = false; $("together").hidden = true; $("room-link").textContent = roomLink(ROOM).replace(/^https?:\/\//, ""); $("go").firstChild.textContent = "Wchodzę";
+  $("copy-room").onclick = async () => { if (await copyRoom()) { $("copy-room").firstChild.textContent = "Skopiowany"; setTimeout(() => { $("copy-room").firstChild.textContent = "Skopiuj link"; }, 1500); } };
+  $("alone").onclick = () => { history.replaceState(null, "", location.pathname); location.reload(); };
+  $("crowd").onclick = async () => { $("crowd").blur(); if (await copyRoom()) tellNews("Link do pokoju skopiowany. Wyślij go znajomym."); };
+}
+$("together").onclick = () => { location.hash = `#pokoj/${newRoom()}`; }; // The change of address starts the page again.
+showCrowd();
+
+// Safari may interrupt the sound at any time. The next touch or key wakes it up.
+const wakeSound = () => { if (audio && !isFrozen && audio.state !== "running") audio.resume().catch(() => {}); };
+for (const event of ["pointerdown", "pointerup", "keydown"]) addEventListener(event, wakeSound, true);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) wakeSound(); });
 
 // --- drawing ---
 function drawJar(front) {
@@ -1075,14 +1256,16 @@ $("go").onclick = async () => {
   $("go").blur();
   audio = speakers();
   let saved = [];
-  try { saved = JSON.parse(localStorage.getItem(SAVE)) ?? []; } catch {}
+  try { saved = JSON.parse(store.getItem(SAVE)) ?? []; } catch {}
   for (const word of saved.filter((w) => world.has(w)).slice(-JAR_LIMIT)) settle(actor(word, { x: jar.x + jar.w * Math.random(), y: jar.y + jar.h * 0.5 }));
+  net.play();
+  if (net.isOn) await until((gone) => scene || net.isHost && gone > 0.6); // The room may already have a world.
   await wait(0.5);
   checkEra(); // A poem may have been left unread last time.
-  for (;;) { if (story && !pair) await tellStory(); else if (winding !== null) await watchTape(); else if (pair) await meet(pair); else if (queued) await matchmake(); else await run(); await wait(between(0.1, 0.5)); await until(() => !parade && !isSaving); }
+  for (;;) { if (scene || !net.isHost) await follow(); else if (story && !pair) await tellStory(); else if (winding !== null) await watchTape(); else if (pair) await meet(pair); else if (queued) await matchmake(); else await run(); await wait(between(0.1, 0.5)); await until(() => !parade && !isSaving); }
 };
 
 const guest = readLink();
-if (guest) showcase(guest);
+if (guest && !ROOM) showcase(guest);
 
-window.cjernawik = { askToBreed, get queued() { return queued; }, inJar, actors, hall, remember, get runner() { return runner; }, get meeting() { return meeting; }, get pair() { return pair; }, take, vote, wind, windTo, playOrPause, get tape() { return tape; }, get jarOpen() { return jarOpen; }, get winding() { return winding; }, get isFrozen() { return isFrozen; }, get named() { return named; }, DAY, get age() { return age; }, set age(seconds) { age = seconds; }, get era() { return era; }, get quiet() { return quiet; }, set quiet(many) { quiet = many; }, looks: () => looks, world, taste, bomb, get story() { return story; }, get parade() { return parade; }, set nextWeapon(kind) { forced = kind; }, mateAtNight, checkEra };
+window.cjernawik = { askToBreed, get queued() { return queued; }, inJar, actors, hall, remember, get runner() { return runner; }, get meeting() { return meeting; }, get pair() { return pair; }, take, vote, wind, windTo, playOrPause, get tape() { return tape; }, get jarOpen() { return jarOpen; }, get winding() { return winding; }, get isFrozen() { return isFrozen; }, get named() { return named; }, DAY, get age() { return age; }, set age(seconds) { age = seconds; }, get era() { return era; }, get quiet() { return quiet; }, set quiet(many) { quiet = many; }, looks: () => looks, get world() { return world; }, taste, bomb, net, act, get current() { return current; }, get ballot() { return ballot; }, get story() { return story; }, get parade() { return parade; }, set nextWeapon(kind) { forced = kind; }, mateAtNight, checkEra };

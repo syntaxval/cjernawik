@@ -211,7 +211,11 @@ function hush() {
 
 let isLoud = false;
 /** Turns the animals on or off. The splats and footsteps are not theirs, so they stay. */
-export function letThemSpeak(on) { isLoud = on; if (!on) hush(); }
+export function letThemSpeak(on) {
+  isLoud = on; if (!on) hush();
+  // On an iPhone this makes the animals heard even when the ringer is off.
+  try { if (navigator.audioSession) navigator.audioSession.type = on ? "playback" : "auto"; } catch {}
+}
 
 /** Plays the creature's own noise. `isDone()` tells when it is over, `loud()` how far the mouth is open. When muted, only the mouth moves. */
 export function call(c) {

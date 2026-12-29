@@ -5,8 +5,8 @@
   "scripts": {
     "db:local": "wrangler d1 migrations apply cjernawik --local",
     "db:live": "wrangler d1 migrations apply cjernawik --remote",
-    "dev": "wrangler pages dev --port 4020",
-    "deploy": "wrangler pages deploy --branch main"
+    "dev": "node dev.js",
+    "deploy": "wrangler deploy -c rooms/wrangler.jsonc && wrangler pages deploy --branch main"
   },
   "devDependencies": {
     "wrangler": "^4.177.0"
