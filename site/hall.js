@@ -1,6 +1,8 @@
 // The hall of fame: a class photo board of words that must never be forgotten.
 import { grow, paint } from "./creature.js";
 import { call as makeNoise } from "./noises.js";
+import { linkTo, copyLink } from "./link.js";
+import { fullName, lastName, nameTag } from "./names.js";
 
 const $ = (id) => document.getElementById(id);
 const legends = new Map(); // by word
@@ -37,14 +39,13 @@ export const hall = {
     try {
       await hall.load();
       if (word && !legends.has(word)) for (const l of (await call(`?word=${encodeURIComponent(word)}`)).legends) legends.set(l.word, l);
-      $("hall-note").textContent = word && !legends.has(word) ? `„${word}” jeszcze tu nie wisi.` : "";
+      $("hall-note").textContent = word && !legends.has(word) ? `${fullName(word)} jeszcze tu nie wisi.` : "";
       if (isOpen) draw(word);
     } catch (error) { $("hall-note").textContent = `${error.message} Zamknij i otwórz jeszcze raz.`; }
   },
   close() {
     if (!isOpen) return;
     isOpen = false; $("hall").hidden = true; moving.clear(); $("podium").replaceChildren(); $("board").replaceChildren();
-    if (location.hash) history.replaceState(null, "", location.pathname);
     lastFocus?.focus?.(); lastFocus?.blur?.(); onToggle(false);
   },
 };
@@ -80,7 +81,7 @@ export function portrait(word, look, size = 340, drawing) {
 function card(legend, place) {
   const item = el("li", order === "best" && place < 3 ? `card star star${place + 1}` : "card");
   const p = portrait(legend.word, legend.look, 340, legend.drawing), photo = el("button", "photo");
-  photo.append(p.frame); photo.setAttribute("aria-label", `Odgłos: ${legend.word}`);
+  photo.append(p.frame); photo.setAttribute("aria-label", `Odgłos: ${fullName(legend.word)}`);
   photo.onclick = () => { p.noise = makeNoise(p.c); move(p); };
   photo.onpointerenter = () => { p.isHovered = true; move(p); };
   photo.onpointerleave = () => { p.isHovered = false; };
@@ -96,14 +97,12 @@ function card(legend, place) {
     try { Object.assign(legend, (await call(`/${legend.id}/vote`, "PUT", { value: legend.myVote === value ? 0 : value })).legend); show(); $("hall-note").textContent = ""; } catch (error) { $("hall-note").textContent = error.message; }
   };
   up.onclick = () => cast(1); down.onclick = () => cast(-1);
-  link.onclick = async () => {
-    const address = `${location.origin}/#${encodeURIComponent(legend.word)}`;
-    try { await navigator.clipboard.writeText(address); link.textContent = "skopiowany"; setTimeout(() => { link.textContent = "link"; }, 1500); } catch { prompt("Link:", address); }
-  };
+  link.onclick = () => copyLink(link, linkTo(legend.word, legend.look, legend.drawing));
   show();
   votes.append(up, score, down, link);
-  item.append(photo, el("strong", "", legend.word), el("span", "meta", `nr ${legend.id}, ${day}${legend.isMine ? ", twój" : ""}`));
-  if (legend.mother && legend.father) item.append(el("span", "meta", `${legend.mother} + ${legend.father}`));
+  const name = el("strong"); name.append(nameTag(legend.word));
+  item.append(photo, name, el("span", "meta", `nr ${legend.id}, ${day}${legend.isMine ? ", twój" : ""}`));
+  if (legend.mother && legend.father) item.append(el("span", "meta", `${lastName(legend.mother)} + ${lastName(legend.father)}`));
   item.append(votes);
   return item;
 }

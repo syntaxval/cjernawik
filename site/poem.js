@@ -1,5 +1,7 @@
-// "Brzechwa cieciom": the night porter tells in verse who found whom in the dark.
+// "Brzechwa Cieciom": the night porter tells in verse who found whom in the dark.
 // Nobody knows the grammar of these names, so they are never inflected, and the verbs are in the present tense.
+import { lastName } from "./names.js";
+
 let last = [];
 /** Picks something that was not used in the last few poems. */
 function pick(list) {
@@ -7,7 +9,6 @@ function pick(list) {
   last = [...last, one].slice(-14);
   return one;
 }
-const big = (word) => word[0].toUpperCase() + word.slice(1);
 
 // A and B are the parents.
 const OPENINGS = [
@@ -71,12 +72,12 @@ const MORALS = [
 function birth(word, i) {
   const rhymes = RHYMES.find(([ending]) => ending.test(word))?.[1];
   const lines = rhymes ? [pick(ARRIVALS[i]), pick(rhymes)] : pick(PLAIN);
-  return lines.map((line) => line.replace("X", big(word)));
+  return lines.map((line) => line.replace("X", lastName(word)));
 }
-/** A poem about a couple and its two babies: a title and stanzas of lines. */
+/** A poem about a couple and its two babies, as stanzas of lines. */
 export function poem([a, b], babies) {
-  const name = (line) => line.replace(/(?<!\p{L})[AB](?=[ !])/gu, (one) => big(one === "A" ? a : b));
+  const name = (line) => line.replace(/(?<!\p{L})[AB](?=[ !])/gu, (one) => lastName(one === "A" ? a : b));
   const opening = pick(OPENINGS).map(name), [first, second] = babies.map(birth);
   if (/^\p{Ll}/u.test(second[0])) first[1] = first[1].replace(/\.$/, ","); // The sentence goes on.
-  return { title: `${big(a)} i ${big(b)}`, stanzas: [[...opening, ...pick(NIGHTS)], [...first, ...second], pick(MORALS)] };
+  return [[...opening, ...pick(NIGHTS)], [...first, ...second], pick(MORALS)];
 }

@@ -53,7 +53,7 @@ export const WEAPONS = {
   dynamite: { star: ["#ffb000", "#fff3c4"], smoke: ["#e9e6dc", "#d3d2cd", "#b9bac0"], says: ["Bum!", "Bum! I po żarcie.", "Nieśmieszne? Bum!"] },
   grenade: { star: ["#f0752e", "#ffe9ae"], smoke: ["#d8d9c8", "#b7bca3", "#cfcabb"], says: ["Bum!", "Zostały same oczy."] },
   cannonball: { star: ["#e2502f", "#ffd98a"], smoke: ["#6d6f7a", "#8d8f99", "#b9bac0"], says: ["Ka-bum!", "Tego żartu już nie ma."] },
-  atom: { star: ["#9be22d", "#f4ffc2"], smoke: ["#c9f07a", "#a5d84a", "#e3f8b0"], says: ["Promieniuje, ale nie humorem.", "Wyrosło mu trzecie oko."], eyes: 3, isMushroom: true },
+  atom: { star: ["#9be22d", "#f4ffc2"], smoke: ["#c9f07a", "#a5d84a", "#e3f8b0"], says: ["Promieniuje, ale nie humorem.", "Wyrosło mu|jej trzecie oko."], eyes: 3, isMushroom: true },
   pierog: { star: ["#f4dfae", "#fffaf0"], smoke: ["#fffaf0", "#f4e7c8", "#ead6a6"], says: ["Pieróg z niespodzianką.", "Smacznego!"] },
   sock: { star: ["#b7b24a", "#e8e5a0"], smoke: ["#c5c56a", "#a9ad4c", "#dcdc9a"], says: ["Tygodniowa skarpeta. Nikt nie przeżył.", "Co tak śmierdzi?"], isStinky: true },
 };

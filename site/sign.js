@@ -1,5 +1,6 @@
 // The word on a board that the animal holds above its head, like the girl who announces the round at a boxing match.
 import { SPOTS } from "./props.js";
+import { person, lastName } from "./names.js";
 
 const DARK = "#14141c", CREAM = "#fffaf0", GOLD = "#d9a531";
 const css = (c) => `rgb(${c.join(" ")})`;
@@ -15,10 +16,12 @@ export function reach({ animal: a }) {
 }
 
 const ruler = document.createElement("canvas").getContext("2d");
-/** The size of a board for a font size. */
+const FIRST = 0.54; // the size of the first name next to the last one
+/** The size of a board for the font size of its last name. The first name stands above it. */
 export function boardSize(word, font) {
-  ruler.font = `700 100px ${FONT}`;
-  return { w: ruler.measureText(word).width * font / 100 + font * 1.25, h: font * 1.62 };
+  ruler.font = `700 100px ${FONT}`; const last = ruler.measureText(lastName(word)).width;
+  ruler.font = `300 100px ${FONT}`; const first = ruler.measureText(person(word).first).width * FIRST;
+  return { w: Math.max(last, first) * font / 100 + font * 1.25, h: font * 2.2 };
 }
 
 function star(g, x, y, r, color) {
@@ -35,8 +38,9 @@ function board(g, word, font, [ink, ink2]) {
   tile(g, x + rim * 1.65, y + rim * 1.65, w - rim * 3.3, h - rim * 3.3, font * 0.08); g.lineWidth = Math.max(1, font * 0.025); g.strokeStyle = GOLD; g.stroke();
   for (const sx of [-1, 1]) for (const sy of [y + rim * 1.65, -rim * 1.65]) { g.beginPath(); g.arc(sx * (w / 2 - rim * 1.65), sy, font * 0.12, 0, 7); g.fillStyle = CREAM; g.fill(); star(g, sx * (w / 2 - rim * 1.75), sy, font * 0.1, GOLD); }
   g.font = `700 ${font}px ${FONT}`; g.textAlign = "center"; g.textBaseline = "alphabetic";
-  g.fillStyle = `rgb(${ink2.join(" ")} / .45)`; g.fillText(word, font * 0.045, y + h * 0.5 + font * 0.37);
-  g.fillStyle = DARK; g.fillText(word, 0, y + h * 0.5 + font * 0.325);
+  g.fillStyle = `rgb(${ink2.join(" ")} / .45)`; g.fillText(lastName(word), font * 0.045, -font * 0.44);
+  g.fillStyle = DARK; g.fillText(lastName(word), 0, -font * 0.485);
+  g.font = `300 ${font * FIRST}px ${FONT}`; g.fillText(person(word).first, 0, y + font * 0.76);
 }
 
 /** Where the hands are, in page pixels around the animal's middle. The board turns around the middle of its bottom edge. */

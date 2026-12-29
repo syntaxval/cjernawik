@@ -191,6 +191,13 @@ export function compose(c) {
 // --- playing ---
 let audio, playing;
 /** The page may only make sound after a click, so this is first called from one. */
+// A clock that stands still during a pause, so that mouths and voices stay together.
+let lost = 0, heldAt;
+const clock = () => (heldAt ?? performance.now()) - lost;
+/** Stops every sound in the middle, or lets it go on. */
+export function hold(on) {
+  if (on) { heldAt ??= performance.now(); audio?.suspend(); } else if (heldAt !== undefined) { lost += performance.now() - heldAt; heldAt = undefined; audio?.resume(); }
+}
 export function speakers() {
   try { audio ??= new AudioContext(); if (audio.state === "suspended") audio.resume(); } catch {}
   return audio;
@@ -208,7 +215,7 @@ export function letThemSpeak(on) { isLoud = on; if (!on) hush(); }
 
 /** Plays the creature's own noise. `isDone()` tells when it is over, `loud()` how far the mouth is open. When muted, only the mouth moves. */
 export function call(c) {
-  const { wave, length, mouth } = c.noise ??= compose(c), began = performance.now(), gone = () => (performance.now() - began) / 1000;
+  const { wave, length, mouth } = c.noise ??= compose(c), began = clock(), gone = () => (clock() - began) / 1000;
   if (isLoud && speakers()) {
     hush();
     const buffer = audio.createBuffer(1, wave.length, RATE), source = audio.createBufferSource(), volume = audio.createGain();

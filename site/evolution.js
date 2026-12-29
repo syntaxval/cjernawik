@@ -2,9 +2,9 @@
 export const LADDER = ["normal", "crazy", "animal"];
 // Each era is named after the organisms that more than half of the world has reached.
 export const ERAS = [
-  { name: "era pierwotniaków", kind: "pierwotniaki", latin: "Protozoa" },
-  { name: "era bezkręgowców", kind: "bezkręgowce", latin: "Invertebrata" },
-  { name: "era kręgowców", kind: "kręgowce", latin: "Vertebrata" },
+  { name: "era pierwotniaków", kind: "pierwotniaki", one: "pierwotniak", latin: "Protozoa" },
+  { name: "era bezkręgowców", kind: "bezkręgowce", one: "bezkręgowiec", latin: "Invertebrata" },
+  { name: "era kręgowców", kind: "kręgowce", one: "kręgowiec", latin: "Vertebrata" },
 ];
 export const FIRSTS = ["", "Pierwszy bezkręgowiec!", "Pierwszy kręgowiec!"];
 export const level = (look) => Math.max(0, LADDER.indexOf(look));
