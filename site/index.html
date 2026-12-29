@@ -165,7 +165,7 @@ body:not(.playing) #tape{visibility:hidden}
 #room{display:grid;justify-items:center;gap:8px}#room>div{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:10px}#room-link{font:600 16px/1.5 "Playpen Sans",sans-serif;padding:6px 14px;background:#fff3c4;border-radius:9px 4px 8px 5px/5px 9px 4px 8px;overflow-wrap:anywhere;user-select:all}#start #copy-room{color:#0b6b55;font-size:16px;padding:6px 18px}#start #alone{order:9;font-size:15px;padding:2px 10px;border:0;background:none;text-decoration:underline;color:#3c3f52}
 .room :is(#back,#ahead,#reset){display:none!important}#crowd{color:#a04c00}#crowd:hover{background:#fbead6}#crowd svg{width:26px;height:24px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}#margin #crowd:is(:hover,:focus-visible,.told) i{max-width:270px}
 #yes[aria-pressed=true]{background:#dfe6fb;border-width:4px}#no[aria-pressed=true]{background:#fbe3e7;border-width:4px}#calendar{cursor:help}
-body:not(.playing) #crowd{display:none}@media(max-width:700px){#start{padding-left:72px;padding-right:16px;gap:16px}#start h1{width:calc(100vw - 88px)}}
+button *{pointer-events:none}body:not(.playing) #crowd{display:none}@media(max-width:700px){#start{padding-left:72px;padding-right:16px;gap:16px}#start h1{width:calc(100vw - 88px)}}
 </style>
 </head>
 <body>

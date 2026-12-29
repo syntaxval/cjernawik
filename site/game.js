@@ -653,9 +653,11 @@ function countVotes() {
 /** The numbers on the buttons, and how many are still thinking. */
 function showVotes(left) {
   const { yes, no, missing } = countVotes(), mine = ballot.votes.get(net.you);
-  $("yes").firstChild.textContent = `Warto!${net.isOn ? ` ${yes}` : ""}`; $("no").firstChild.textContent = `Szkoda czasu${net.isOn ? ` ${no}` : ""}`;
+  // Safari drops a click when the text under the pointer is replaced meanwhile, so it changes only when it has to.
+  const write = (place, text) => { if (place.textContent !== text) place.textContent = text; };
+  write($("yes").firstChild, `Warto!${net.isOn ? ` ${yes}` : ""}`); write($("no").firstChild, `Szkoda czasu${net.isOn ? ` ${no}` : ""}`);
   $("yes").setAttribute("aria-pressed", mine === true); $("no").setAttribute("aria-pressed", mine === false);
-  if (net.isOn) { const text = `Wpadły na siebie. Warto? Głosy: ${yes + no} z ${yes + no + missing}${left === undefined ? "" : `, zostało ${left} s`}`; if ($("note").textContent !== text) $("note").textContent = text; }
+  if (net.isOn) { const text = `Wpadły na siebie. Warto? Głosy: ${yes + no} z ${yes + no + missing}${left === undefined ? "" : `, zostało ${left} s`}`; write($("note"), text); }
 }
 $("yes").onclick = () => vote(true); $("no").onclick = () => vote(false);
 
