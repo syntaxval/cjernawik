@@ -645,19 +645,21 @@ async function matchmake() {
 // --- two of them met ---
 const VOTING = 20, PATIENCE = 45; // seconds after the first vote, and without any vote
 let ballot = { n: -1, votes: new Map() }, outcome;
-const vote = (isYes) => { if (meeting && $("vote").style.visibility === "visible") act({ do: "vote", n: current.n, isYes }); };
+const vote = (isYes) => { if (meeting && $("vote").style.visibility === "visible" && !$("vote").classList.contains("counted")) act({ do: "vote", n: current.n, isYes }); };
 function countVotes() {
   const all = [...ballot.votes.values()], yes = all.filter(Boolean).length;
   return { yes, no: all.length - yes, missing: net.players.filter((id) => !ballot.votes.has(id)).length };
 }
-/** The numbers on the buttons, and how many are still thinking. */
-function showVotes(left) {
-  const { yes, no, missing } = countVotes(), mine = ballot.votes.get(net.you);
+/** Until the count, a room sees only how many have voted and not what they chose. `result` puts the numbers on the buttons. */
+function showVotes(left, result) {
+  const { yes, no, missing } = countVotes(), mine = ballot.votes.get(net.you), voted = yes + no;
   // Safari drops a click when the text under the pointer is replaced meanwhile, so it changes only when it has to.
   const write = (place, text) => { if (place.textContent !== text) place.textContent = text; };
-  write($("yes").firstChild, `Warto!${net.isOn ? ` ${yes}` : ""}`); write($("no").firstChild, `Szkoda czasu${net.isOn ? ` ${no}` : ""}`);
+  write($("yes").firstChild, `Warto!${result ? ` ${result.yes}` : ""}`); write($("no").firstChild, `Szkoda czasu${result ? ` ${result.no}` : ""}`);
   $("yes").setAttribute("aria-pressed", mine === true); $("no").setAttribute("aria-pressed", mine === false);
-  if (net.isOn) { const text = `Wpadły na siebie. Warto? Głosy: ${yes + no} z ${yes + no + missing}${left === undefined ? "" : `, zostało ${left} s`}`; write($("note"), text); }
+  $("vote").classList.toggle("counted", Boolean(result));
+  $("yes").classList.toggle("won", result?.yes > result?.no); $("no").classList.toggle("won", result?.no > result?.yes);
+  if (net.isOn) write($("note"), result ? `${result.isTie ? "Remis!" : result.yes + result.no ? "Głosy policzone." : "Nikt nie głosował."}` : `Wpadły na siebie. Warto? Głosowało: ${voted} z ${voted + missing}${left === undefined ? "" : `, zostało ${left} s`}`);
 }
 $("yes").onclick = () => vote(true); $("no").onclick = () => vote(false);
 
@@ -690,7 +692,7 @@ async function meet([a, b]) {
   a.look = [1, 0]; b.look = [-1, 0]; a.pop = b.pop = 0.6;
   const plain = [a, b].filter((one) => !one.c.animal);
   caption((plain.length === 1 ? plain : [a, b]).map((one) => one.word), "Wpadły na siebie. Warto?");
-  $("vote").style.visibility = "visible";
+  showVotes(); $("vote").style.visibility = "visible";
   let result, firstAt;
   await until((gone) => {
     if (jarOpen) measure(); a.scale = ends[0].scale; b.scale = ends[1].scale; a.y = ends[0].y + Math.sin(gone * 5) * 7; b.y = ends[1].y + Math.sin(gone * 5 + 2) * 7; a.angle = lean + Math.sin(gone * 3) * 0.6 * lean; b.angle = -lean + Math.sin(gone * 3.4) * 0.6 * lean;
@@ -701,7 +703,6 @@ async function meet([a, b]) {
     // The host counts. If it leaves, the next one does.
     return net.isHost && (ballot.votes.size > 0 && (!countVotes().missing || !left) || net.isOn && gone > PATIENCE);
   });
-  $("vote").style.visibility = "hidden";
   const looksBefore = [a, b].map((one) => [one.word, lookOf(one.word)]);
   if (!result) {
     const { yes, no } = countVotes(), isTie = yes === no && yes > 0, isYes = yes > no || isTie && Math.random() < 0.5;
@@ -712,7 +713,8 @@ async function meet([a, b]) {
     if (result.isYes) { for (const [word, was] of [...looksBefore, ...result.babies.map((w) => [w, result.look])]) rememberLook(word, was); for (const word of result.babies) rememberParents(word, a.word, b.word); }
   }
   const { yes, no, isTie, isYes } = result;
-  if (net.isOn) { $("note").textContent = `Warto: ${yes}. Szkoda czasu: ${no}.${isTie ? " Remis!" : ""}`; await wait(1.5); }
+  if (net.isOn && yes + no) { showVotes(undefined, result); await wait(2.2); }
+  $("vote").style.visibility = "hidden";
   if (isYes) {
     if (isTie) { $("note").textContent = "Zdania podzielone. Zrobiły to po kryjomu."; await wait(1.4); }
     await procreate(a, b, result);
@@ -1134,7 +1136,8 @@ if (ROOM) {
   document.body.classList.add("room");
   $("room").hidden = false; $("together").hidden = true; $("room-link").textContent = roomLink(ROOM).replace(/^https?:\/\//, ""); $("go").firstChild.textContent = "Wchodzę";
   $("copy-room").onclick = async () => { if (await copyRoom()) { $("copy-room").firstChild.textContent = "Skopiowany"; setTimeout(() => { $("copy-room").firstChild.textContent = "Skopiuj link"; }, 1500); } };
-  $("alone").onclick = () => { history.replaceState(null, "", location.pathname); location.reload(); };
+  // The way back in the browser still leads to the room.
+  $("alone").onclick = $("exit").onclick = () => { location.href = location.pathname; };
   $("crowd").onclick = async () => { $("crowd").blur(); if (await copyRoom()) tellNews("Link do pokoju skopiowany. Wyślij go znajomym."); };
 }
 $("together").onclick = () => { location.hash = `#pokoj/${newRoom()}`; }; // The change of address starts the page again.

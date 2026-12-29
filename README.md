@@ -22,8 +22,8 @@ Nonsense Polish words that come alive. Each word is the genome of a creature: it
 ## Playing together
 
 - Everyone in a room sees the same creatures, jar, tape and calendar. Anyone can catch, throw, ask for a mating, pause, or close the poem.
-- Everyone who has pressed "Wchodzę" has one vote, and may change it until the count. The buttons show the votes. The count comes when everyone has voted, or 20 seconds after the first vote. The majority wins, and a draw is a coin toss. If nobody votes for 45 seconds, the couple goes back to the jar.
-- The badge in the margin shows how many are in the room, or on the whole site when you play alone. In a room a click on it copies the link.
+- Everyone who has pressed "Wchodzę" has one vote, and may change it until the count. Until the count everyone sees only how many have voted, and then the buttons show the numbers. The count comes when everyone has voted, or 20 seconds after the first vote. The majority wins, and a draw is a coin toss. If nobody votes for 45 seconds, the couple goes back to the jar.
+- The badge in the margin shows how many are in the room, or on the whole site when you play alone. In a room a click on it copies the link. "Wyjdź z pokoju" below it leads back to the start page.
 - A room does not touch your solo world. Winding the tape and "Nowy świat" are off there, because the world belongs to everyone.
 - One browser, the host, runs the world and tells the others what comes next. If the host leaves or hides the page, the next player takes over. A room holds 40 people, and the server forgets it after a month without visitors.
 
