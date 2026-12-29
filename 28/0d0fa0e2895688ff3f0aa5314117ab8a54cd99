@@ -1,0 +1,39 @@
+site/sky.js
+  s_da5b0eea974f7f::t_7713f1d20eb3cd 3,10
+site/game.js
+  s_da5b0eea974f7f::t_7713f1d20eb3cd 43,49,81,601
+  s_da5b0eea974f7f::t_b12f55ccd5c5e4 213,234,406-411,420,611
+  s_da5b0eea974f7f::t_0c4ee54aeb9cb3 703-711
+.claude/launch.json
+  s_da5b0eea974f7f::t_c5d9611bf02a1b 1
+site/evolution.js
+  s_da5b0eea974f7f::t_7713f1d20eb3cd 3-9
+README.md
+  s_da5b0eea974f7f::t_7713f1d20eb3cd 10
+  s_da5b0eea974f7f::t_c5d9611bf02a1b 29-31
+site/index.html
+  s_da5b0eea974f7f::t_0c4ee54aeb9cb3 29-43
+  s_da5b0eea974f7f::t_07a1f05d0b1acf 116-117
+  s_da5b0eea974f7f::t_656959a203c264 126
+  s_da5b0eea974f7f::t_7713f1d20eb3cd 122,146
+  s_da5b0eea974f7f::t_a10b5b5a0102fd 49,55,57,85,113-115,118-121,125,142-145
+  s_da5b0eea974f7f::t_2ce5cc618b9e10 28,141
+package.json
+  s_da5b0eea974f7f::t_c5d9611bf02a1b 7
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "280d0fa0e2895688ff3f0aa5314117ab8a54cd99",
+  "prompts": {},
+  "sessions": {
+    "s_da5b0eea974f7f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e67e7266-e84f-4adb-a65b-ff70215edba6",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "syntaxval <29269124+syntaxval@users.noreply.github.com>"
+    }
+  }
+}
