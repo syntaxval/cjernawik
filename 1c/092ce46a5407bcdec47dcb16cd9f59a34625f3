@@ -1,0 +1,77 @@
+site/game.js
+  s_da5b0eea974f7f::t_63cfd4959e0e41 163,201-202,430,452,554,751
+  s_da5b0eea974f7f::t_ab25ce22fb9126 509,949
+  s_da5b0eea974f7f::t_466adc32bb3202 1082
+  s_da5b0eea974f7f::t_a465cbba7a7a7e 495,906
+  s_da5b0eea974f7f::t_e10801b92dc410 8,14,160,451,453-454,460,496-498,502,513-537,582,853,892,903,921,945-948,950-951,1029,1032-1034,1036,1039,1073,1088
+  s_da5b0eea974f7f::t_dd2793033cb639 538-541
+  s_da5b0eea974f7f::t_b19c7ae9d5d70a 589-615,628,649-653,655-656,659,1011-1015,1046,1048,1054
+  s_da5b0eea974f7f::t_f2774d56f0cd51 432-433
+  s_da5b0eea974f7f::t_38ece046b71927 889-891,893-895,902,914
+  s_da5b0eea974f7f::t_62ddaf118e9c7e 158,162,888,1085-1086
+  s_da5b0eea974f7f::t_ce830a1e9c2eb7 12,104,184-185,188-190,367,374,406,427-428,481,663,789
+  s_da5b0eea974f7f::t_3b110bb09111ed 2,575,581,618,1023
+  s_da5b0eea974f7f::t_3f334ec7e156b6 791
+  s_da5b0eea974f7f::t_e9c3f71c723d4f 852
+  s_da5b0eea974f7f::t_0d0cadd7ed4c1f 29,47-50,59-62,70,96,308,421,896-901,904-905,907-913,915-917
+  s_da5b0eea974f7f::t_9d091c4d7fd1fe 1087
+site/hall.js
+  s_da5b0eea974f7f::t_0d0cadd7ed4c1f 4,100
+  s_da5b0eea974f7f::t_ce830a1e9c2eb7 5,42,84,103-105
+site/poem.js
+  s_da5b0eea974f7f::t_ce830a1e9c2eb7 3-4,75,77,79,82
+  s_da5b0eea974f7f::t_f2774d56f0cd51 1
+site/index.html
+  s_da5b0eea974f7f::t_f2774d56f0cd51 158,193
+  s_da5b0eea974f7f::t_a0d6803124c620 18
+  s_da5b0eea974f7f::t_ce830a1e9c2eb7 7,19
+  s_da5b0eea974f7f::t_62ddaf118e9c7e 50,90,97,105,113,120-124,126,138
+  s_da5b0eea974f7f::t_e10801b92dc410 51,92,107-108,139-146,173,175,177,181-182,187-188
+  s_da5b0eea974f7f::t_38ece046b71927 91
+  s_da5b0eea974f7f::t_13b845ecd9f64d 101-102,137
+  s_da5b0eea974f7f::t_143367e3f03097 152,154,159
+  s_da5b0eea974f7f::t_b069393a60c4da 161
+  s_da5b0eea974f7f::t_63cfd4959e0e41 150,153,162,189-192,194,202
+site/letters.js
+  s_da5b0eea974f7f::t_616488d07f2c26 13,16,32,43
+  s_da5b0eea974f7f::t_ce830a1e9c2eb7 5-6,20
+  s_da5b0eea974f7f::t_c875f74aa1cf92 15,17-18
+site/sign.js
+  s_da5b0eea974f7f::t_ce830a1e9c2eb7 3,19-20,22-24,41-43
+site/names.js
+  s_da5b0eea974f7f::t_ce830a1e9c2eb7 1-35
+site/evolution.js
+  s_da5b0eea974f7f::t_0d0cadd7ed4c1f 5-7
+site/boom.js
+  s_da5b0eea974f7f::t_ce830a1e9c2eb7 56
+README.md
+  s_da5b0eea974f7f::t_0ce558c93c75e6 17-19
+  s_da5b0eea974f7f::t_3b110bb09111ed 10
+  s_da5b0eea974f7f::t_0bf81ec83e8c7c 8
+  s_da5b0eea974f7f::t_63cfd4959e0e41 14-16
+  s_da5b0eea974f7f::t_a0d6803124c620 56
+  s_da5b0eea974f7f::t_13b845ecd9f64d 11,13,58
+site/link.js
+  s_da5b0eea974f7f::t_a465cbba7a7a7e 24
+  s_da5b0eea974f7f::t_0d0cadd7ed4c1f 1-23,25
+site/noises.js
+  s_da5b0eea974f7f::t_e10801b92dc410 194-200,218
+site/world.js
+  s_da5b0eea974f7f::t_3b110bb09111ed 4,10-12,27-28,30,35-36,39,46,50,59-60,63,68-70,74,77
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1c092ce46a5407bcdec47dcb16cd9f59a34625f3",
+  "prompts": {},
+  "sessions": {
+    "s_da5b0eea974f7f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e67e7266-e84f-4adb-a65b-ff70215edba6",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "syntaxval <29269124+syntaxval@users.noreply.github.com>"
+    }
+  }
+}
