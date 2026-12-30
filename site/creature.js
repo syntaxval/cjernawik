@@ -117,6 +117,8 @@ export function paint(c, size, pose) {
     }
     return [x, y, angle];
   };
+  // At night the limbs are longer and end in a point, like claws.
+  const limb = (x, y, angle, length, bend, width, side, tail, end, steps) => (pose.burn ? chain(x, y, angle, length * 1.18, bend, width, side, tail, end * 0.45, steps) : chain(x, y, angle, length, bend, width, side, tail, end, steps));
   c.segments.forEach((s, i) => {
     const tail = n > 1 ? i / (n - 1) : 0, sx = sway(i);
     for (const side of [-1, 1]) {
@@ -125,18 +127,18 @@ export function paint(c, size, pose) {
       s.limbs.forEach((l, j) => {
         const swing = Math.sin(phase + i * 1.9 + j * 2 + l.lag * 0.3 + (side > 0 ? Math.PI : 0)) * (0.12 + 0.5 * stride);
         const angle = l.angle + swing, x = sx + side * s.girth * 0.7, y = s.y;
-        if (l.kind === "fringe") for (let h = 0; h < 5; h++) chain(x, y, angle + (h - 2) * 0.3, l.length * 0.8, l.bend * 0.4 + Math.sin(phase + h) * 0.3, 0.021, side, tail, 0.7, 11);
+        if (l.kind === "fringe") for (let h = 0; h < 5; h++) limb(x, y, angle + (h - 2) * 0.3, l.length * 0.8, l.bend * 0.4 + Math.sin(phase + h) * 0.3, 0.021, side, tail, 0.7, 11);
         else if (l.kind === "leg") {
-          const [kx, ky] = chain(x, y, angle - 0.6, l.length * 0.55, 0, l.width, side, tail, 0.9, 6);
-          const [fx, fy] = chain(kx, ky, angle + 0.9, l.length * 0.6, 0, l.width * 0.8, side, tail, 0.8, 6);
-          add(fx, fy, l.width * (1.3 + l.extra), 1, tail);
-        } else if (l.kind === "curl") chain(x, y, angle, l.length * 1.5, Math.sign(l.bend || 1) * (3.2 + l.extra * 2), l.width, side, tail, 0.6, 18);
-        else if (l.kind === "wing") for (let w = 0; w < 3; w++) { const a = angle + (w - 1) * 0.6; chain(x, y, a, l.length * 0.55, 0, 0.05, side, tail, 1.7 + l.extra * 0.5, 5); }
+          const [kx, ky] = limb(x, y, angle - 0.6, l.length * 0.55, 0, l.width, side, tail, 0.9, 6);
+          const [fx, fy] = limb(kx, ky, angle + 0.9, l.length * 0.6, 0, l.width * 0.8, side, tail, 0.8, 6);
+          if (!pose.burn) add(fx, fy, l.width * (1.3 + l.extra), 1, tail);
+        } else if (l.kind === "curl") limb(x, y, angle, l.length * 1.5, Math.sign(l.bend || 1) * (3.2 + l.extra * 2), l.width, side, tail, 0.6, 18);
+        else if (l.kind === "wing") for (let w = 0; w < 3; w++) { const a = angle + (w - 1) * 0.6; limb(x, y, a, l.length * 0.55, 0, 0.05, side, tail, 1.7 + l.extra * 0.5, 5); }
         else if (l.kind === "claw") {
-          const [cx, cy, a] = chain(x, y, angle, l.length * 0.75, l.bend * 0.4, l.width, side, tail, 0.9, 8), snap = 0.55 + 0.35 * Math.sin(phase * 1.3 + i);
+          const [cx, cy, a] = limb(x, y, angle, l.length * 0.75, l.bend * 0.4, l.width, side, tail, 0.9, 8), snap = 0.55 + 0.35 * Math.sin(phase * 1.3 + i);
           add(cx, cy, l.width * 1.5, 0.8, tail);
-          chain(cx, cy, a - snap, 0.17, 1.6, l.width * 0.9, side, tail, 0.4, 5); chain(cx, cy, a + snap, 0.17, -1.6, l.width * 0.9, side, tail, 0.4, 5);
-        } else { const [kx, ky] = chain(x, y, angle, l.length * 0.8, l.bend * 0.3, 0.024, side, tail, 0.9, 11); add(kx, ky, 0.06 + l.extra * 0.06, 1.1, tail); }
+          limb(cx, cy, a - snap, 0.17, 1.6, l.width * 0.9, side, tail, 0.4, 5); limb(cx, cy, a + snap, 0.17, -1.6, l.width * 0.9, side, tail, 0.4, 5);
+        } else { const [kx, ky] = limb(x, y, angle, l.length * 0.8, l.bend * 0.3, 0.024, side, tail, 0.9, 11); if (!pose.burn) add(kx, ky, 0.06 + l.extra * 0.06, 1.1, tail); }
       });
     }
     if (i) add((sx + sway(i - 1)) / 2, (s.y + c.segments[i - 1].y) / 2, 0.075, 0.8, tail);
@@ -165,7 +167,7 @@ export function paint(c, size, pose) {
     d[i * 4 + 3] = 255 * cover;
   }
   g.putImageData(image, 0, 0);
-  const change = () => { if (pose.burn) mutate(c, N, unit, pose, (px, py) => px >= 0 && py >= 0 && px < N && py < N && amounts[py * N + px] > EDGE, hx); return c.canvas; };
+  const change = () => { if (pose.burn) mutate(c, N, unit, pose, hx); return c.canvas; };
   if (c.animal) { drawAnimal(c, N, unit, pose); return change(); }
   g.save(); g.translate(N / 2, N / 2); g.scale(unit, unit);
   if (c.weird) drawHead(g, c, pose, hx);
