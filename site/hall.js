@@ -2,7 +2,7 @@
 import { grow, paint } from "./creature.js";
 import { call as makeNoise } from "./noises.js";
 import { linkTo, copyLink } from "./link.js";
-import { fullName, lastName, nameTag } from "./names.js";
+import { fullName, nameTag, origin } from "./names.js";
 
 const $ = (id) => document.getElementById(id);
 const legends = new Map(); // by word
@@ -102,7 +102,8 @@ function card(legend, place) {
   votes.append(up, score, down, link);
   const name = el("strong"); name.append(nameTag(legend.word));
   item.append(photo, name, el("span", "meta", `nr ${legend.id}, ${day}${legend.isMine ? ", twój" : ""}`));
-  if (legend.mother && legend.father) item.append(el("span", "meta", `${lastName(legend.mother)} + ${lastName(legend.father)}`));
+  const from = legend.mother && legend.father && origin(legend.word, [legend.mother, legend.father]);
+  if (from) item.append(el("span", "meta", from));
   item.append(votes);
   return item;
 }

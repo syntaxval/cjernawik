@@ -9,7 +9,7 @@ import { call, speakers, letThemSpeak, hold } from "./noises.js";
 import { WEAPONS, pickWeapon, drawHand, drawBomb, drawRemains, explode, whoosh, hiss, bang } from "./boom.js";
 import { drawCarpet, drawCrown, throwConfetti, drawConfetti, topOf, beat, boing } from "./parade.js";
 import { poem } from "./poem.js";
-import { person, lastName, fullName, nameTag } from "./names.js";
+import { person, lastName, fullName, nameTag, origin, heirLine, markNames } from "./names.js";
 import { hall, portrait } from "./hall.js";
 import { readLink } from "./link.js";
 import { readRoom, roomLink, newRoom, openRoom, openLobby } from "./net.js";
@@ -93,8 +93,10 @@ function resize() {
   canvas.width = W * dpr; canvas.height = H * dpr;
   const w = Math.min(W - 32, 920), h = Math.max(150, H * 0.27);
   jar = { x: (W - w) / 2, w, h };
-  jar.y = jarTop();
+  jar.y = jarTop(); liftMargin();
 }
+/** On a narrow page the open jar reaches the buttons in the margin, so they go up with it. */
+function liftMargin() { $("margin").style.translate = jar.x < 66 ? `0 ${Math.min(0, jar.y - 14 - H)}px` : ""; }
 /** Where the stage ends: at the jar, or at the row of buttons when the jar is away. */
 const shore = () => Math.min(jar.y, H - 54);
 addEventListener("resize", resize); resize();
@@ -191,6 +193,7 @@ function drawSpit(dt) {
 
 // --- words on the page ---
 let named; // The creature whose word is on the page.
+let mourned; // The word whose last joke is on the page.
 /** `words` is one word or a couple. Their first names are thinner. */
 function caption(words = "", note = "", creature) {
   named = creature;
@@ -198,6 +201,7 @@ function caption(words = "", note = "", creature) {
   const people = [words].flat().filter(Boolean);
   $("words").classList.toggle("couple", people.length > 1);
   showWord($("name"), people.map(fullName).join(" + "), creature?.c.inks[0], [0, 3]); $("note").textContent = note;
+  mourned = undefined; $("heir").replaceChildren();
   placeWords();
 }
 function placeWords() {
@@ -285,7 +289,7 @@ function moveJar(dt) {
   else if (now > closeAt) isJarWanted = false;
   const next = Math.max(0, Math.min(1, jarOpen + (isJarWanted ? 2.2 : -1.8) * dt));
   if (next === jarOpen) return;
-  const before = jar.y; jarOpen = next; jar.y = jarTop();
+  const before = jar.y; jarOpen = next; jar.y = jarTop(); liftMargin();
   for (const a of inJar) if (a.swims) a.y += jar.y - before;
   for (const a of actors) if (!a.swims && !a.drops) { if (a === runner && !a.running && !meeting) Object.assign(a, fit(a)); else if (a.lane) setLane(a, a.scale); }
   placeWords();
@@ -334,12 +338,12 @@ async function run(given) {
     await until((gone) => isCut() || !isHeld(a) && gone > 1.3 + a.word.length * 0.12);
   }
   if (a.caught) return caught(a);
-  if (a.blown) return wait(1.7); // A minute of silence, but shorter.
+  if (a.blown) return mourn(1.7); // A minute of silence, but shorter.
   leave(a, way);
   // The word stays on the page until the next creature says its own.
   // An animal takes its word along, so the next one waits until there is room.
   await until((gone) => isCut() || queued || (a.c.animal ? gone > 4.5 || a.gone || Math.abs(a.x - W / 2) > Math.min(W * 0.4, 420) : gone > 1.8));
-  if (a.blown) await wait(1.2);
+  if (a.blown) await mourn(1.2);
 }
 
 /** Too scared to move, or too important. */
@@ -416,7 +420,7 @@ if (world.isNew) { // Whoever was in the jar moves in, and the calendar starts f
   age = 0; era = world.era(); saveTime(); saveWorld();
 }
 function saveWorld() { try { store.setItem(SAVE_WORLD, JSON.stringify(world.save())); } catch {} }
-const family = (word) => parentsOf[word]?.map(lastName).join(" + ") ?? "";
+const family = (word) => origin(word, parentsOf[word]);
 /** Whoever is on the page, in the jar or being looked at. They have no time for love. */
 const busyWords = () => [...inJar, ...actors, ...(named ? [named] : [])].map((a) => a.word);
 
@@ -442,7 +446,7 @@ async function tellStory() {
   const portraits = (people, size) => people.map(({ word, look }) => { const c = grow(word, look), side = document.createElement("figure"), name = document.createElement("figcaption"); paint(c, size * 2, { phase: 5, stride: 0.2, pop: 0.6, look: [0, 0] }); c.canvas.style.width = `${size}px`; name.append(nameTag(word)); side.append(c.canvas, name); return side; });
   let i = 0;
   $("story-title").replaceChildren(nameTag(babies[0].word), " i ", nameTag(babies[1].word));
-  $("poem").replaceChildren(...stanzas.map((lines) => { const p = document.createElement("p"); p.append(...lines.map((text) => { const line = document.createElement("span"); line.textContent = text; line.style.animationDelay = `${0.5 + i++ * 0.35}s`; return line; })); return p; }));
+  $("poem").replaceChildren(...stanzas.map((lines) => { const p = document.createElement("p"); p.append(...lines.map((text) => { const line = document.createElement("span"); line.append(...markNames(text, parents.map((p) => p.word), babies.map((p) => p.word))); line.style.animationDelay = `${0.5 + i++ * 0.35}s`; return line; })); return p; }));
   const cast = (id, title, people, size) => { const label = document.createElement("h3"); label.textContent = title; $(id).replaceChildren(label, ...portraits(people, size)); };
   cast("parents", "Rodzice", parents, 104); cast("babies", "Dzieci", babies, 74);
   isRead = false; $("story").hidden = false; $("story").scrollTop = 0; $("read").focus({ preventScroll: true });
@@ -465,7 +469,7 @@ function lullaby() {
 let newsCount = 0, shoutCount = 0; // Only the latest one may clear the text.
 /** Big letters that jump in over the page and fall off again. */
 function shout(text, ink, time, top = "") { $("banner").style.top = top; showWord($("banner"), text, ink); const mine = ++shoutCount; wait(time).then(() => { if (mine === shoutCount) showWord($("banner"), ""); }); }
-function tellNews(text) { $("news").textContent = text; $("news").classList.add("fresh"); const mine = ++newsCount; wait(7).then(() => { if (mine === newsCount) $("news").classList.remove("fresh"); }); }
+function tellNews(...text) { $("news").replaceChildren(...text); $("news").classList.add("fresh"); const mine = ++newsCount; wait(7).then(() => { if (mine === newsCount) $("news").classList.remove("fresh"); }); }
 /** A new era begins when more than half of the world has moved on. */
 function checkEra() {
   if (world.era() <= era) return;
@@ -751,13 +755,13 @@ async function procreate(a, b, { babies, isFirst, step }) {
     const way = i ? 1 : -1, child = actor(word, { x: W / 2, y, scale: 1, speed: 3, stride: 0.2, wild: true, facing: way }), grown = fit(child);
     record(word); splat(1.2);
     await tween(0.5, (t) => { child.y = y + (grown.y - y) * ease(t); child.scale = Math.max(1, grown.scale * (ease(t) + Math.sin(t * Math.PI) * 0.25)); child.pop = t; });
-    caption(child.word, isFirst && !i ? `${family(word)}. ${FIRSTS[step]}` : family(word), child);
+    caption(child.word, isFirst && !i ? [family(word), FIRSTS[step]].filter(Boolean).join(". ") : family(word), child);
     if (isFirst && !i) fanfare();
     const isCut = () => child.caught || child.blown;
     await say(child, isCut);
     await until((gone) => isCut() || !isHeld(child) && gone > 1.6);
     if (child.caught) { await caught(child); continue; }
-    if (child.blown) { await wait(1.4); continue; }
+    if (child.blown) { await mourn(1.4); continue; }
     leave(child, way); // Off into the world. It can be met again.
     await wait(i ? 0.4 : 0.9);
   }
@@ -804,12 +808,20 @@ function photograph(a) {
   try { drawActor(a, 0); } finally { g = page; }
   return shot;
 }
-function moveIn(heir) {
+const heirs = new Map();
+function moveIn(heir, gone) {
   rememberLook(heir.baby, heir.look);
-  const isBorn = heir.parents.length === 2;
-  if (isBorn) rememberParents(heir.baby, ...heir.parents);
-  tellNews(`Na to miejsce: ${fullName(heir.baby)}${isBorn ? ` (${heir.parents.map(lastName).join(" + ")})` : ""}`);
+  if (heir.parents.length === 2) rememberParents(heir.baby, ...heir.parents);
+  heirs.set(gone, heirLine(gone, heir.baby, heir.parents)); showHeir(gone);
 }
+/** Under the last joke, or in the corner when the page is about someone else. In a room the news may come before the blast. */
+function showHeir(gone) {
+  if (!heirs.has(gone) || [...actors].some((a) => a.word === gone && a.aimedAt)) return;
+  if (mourned === gone) $("heir").replaceChildren(...heirs.get(gone)); else tellNews(...heirs.get(gone));
+  heirs.delete(gone);
+}
+/** Leaves time to read who has moved in. */
+const mourn = (seconds) => wait(seconds).then(() => $("heir").firstChild && wait(5 - seconds));
 /** A hand throws something at a creature nobody laughs at. */
 const throwAt = (a) => act({ do: "bomb", word: a.word, kind: forced ?? pickWeapon(lastWeapon) });
 async function bomb(a, kind = forced ?? pickWeapon(lastWeapon)) {
@@ -841,9 +853,10 @@ async function bomb(a, kind = forced ?? pickWeapon(lastWeapon)) {
   a.blown = true; a.wild = false; actors.delete(a);
   for (const ink of a.c.inks) burst(b.x, b.y, ink, 16, 240);
   judge(a.word, false);
-  if (a === named || a === runner && !pair && !meeting) caption("", pick(WEAPONS[b.kind].says).replace("mu|jej", person(a.word).isWoman ? "jej" : "mu"));
+  if (a === named || a === runner && !pair && !meeting) caption("", pick(WEAPONS[b.kind].says).replace("mu|jej", person(a.word).isWoman ? "jej" : "mu")), mourned = a.word;
+  showHeir(a.word);
   // In a room the host decides who is born, and the others hear about it.
-  if (net.isHost) { const heir = world.blast(a.word); if (heir) moveIn(heir); if (net.isOn) net.send({ t: "do", do: "heir", word: a.word, heir, state: { world: world.save() } }); }
+  if (net.isHost) { const heir = world.blast(a.word); if (heir) moveIn(heir, a.word); if (net.isOn) net.send({ t: "do", do: "heir", word: a.word, heir, state: { world: world.save() } }); }
   saveWorld(); markTape();
   Object.assign(hand, { x: ex, y: ey, turn: 0, pose: "thumb" }); bombs.add(b); b.isSpent = true;
   await move({ x: ex, y: H - reach * 0.55, turn: 0 }, 0.25, ease); await wait(0.6); await move({ x: ex, y: ey + 40, turn: 0 }, 0.25);
@@ -1057,7 +1070,7 @@ function perform(m) {
   else if (m.do === "vote" && Number.isInteger(m.n)) { if (ballot.n !== m.n) { if (m.n < ballot.n) return; ballot = { n: m.n, votes: new Map() }; } ballot.votes.set(m.from, Boolean(m.isYes)); }
   else if (m.do === "legend" && LADDER.includes(m.legend?.look) && isWord(m.legend.word) || m.do === "failed") answer(m);
   else if (m.do === "outcome" && m.isFromHost && !isMine) { if (!m.isYes || words(m.babies).length === 2 && LADDER.includes(m.look)) outcome = m; }
-  else if (m.do === "heir" && m.isFromHost && !isMine) { applyState(m.state); if (isWord(m.heir?.baby) && LADDER.includes(m.heir.look)) moveIn({ ...m.heir, parents: words(m.heir.parents) }); markTape(); }
+  else if (m.do === "heir" && m.isFromHost && !isMine) { applyState(m.state); if (isWord(m.heir?.baby) && LADDER.includes(m.heir.look)) moveIn({ ...m.heir, parents: words(m.heir.parents) }, m.word); markTape(); }
   // A hidden page draws nothing. It would do all of these at once when it comes back.
   else if (net.isOn && document.hidden) return;
   else if (m.do === "take") doTake(m.word);

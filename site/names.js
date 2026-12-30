@@ -33,3 +33,26 @@ export function nameTag(word) {
   first.className = "first"; first.textContent = person(word).first; tag.append(first, ` ${lastName(word)}`);
   return tag;
 }
+
+const parent = (parents, isWoman) => parents?.find((word) => person(word).isWoman === isWoman);
+/** The line under a name. A woman comes from her mother's house, and a man just comes. */
+export function origin(word, parents) {
+  const mother = person(word).isWoman && parent(parents, true);
+  return mother ? `z domu ${lastName(mother)}` : "";
+}
+const strong = (text) => { const tag = document.createElement("b"); tag.textContent = text; return tag; };
+/** Who took the place of `gone`, as pieces for the page. "Po kądzieli" is the mother's side and "po mieczu" the father's. */
+export function heirLine(gone, baby, parents) {
+  const mother = parent(parents, true), father = parent(parents, false), line = [`Na ${person(gone).isWoman ? "jej" : "jego"} miejsce ${person(baby).isWoman ? "wlazła" : "wlazł"} `, strong(fullName(baby))];
+  if (mother && father) line.push(", po\u00a0kądzieli z\u00a0domu ", strong(lastName(mother)), ", a\u00a0po\u00a0mieczu ", strong(lastName(father)));
+  return [...line, "."];
+}
+/** A line of a poem with the names of the family set apart. */
+export function markNames(text, parents, babies) {
+  const kinds = new Map([...parents.map((w) => [lastName(w), "parent"]), ...babies.map((w) => [lastName(w), "baby"])]);
+  return text.split(/(\p{L}+)/u).map((piece) => {
+    if (!kinds.has(piece)) return piece;
+    const tag = document.createElement("em"); tag.className = kinds.get(piece); tag.textContent = piece;
+    return tag;
+  });
+}
