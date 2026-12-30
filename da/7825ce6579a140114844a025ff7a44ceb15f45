@@ -1,0 +1,26 @@
+site/creature.js
+  s_da5b0eea974f7f::t_69bbcf35d4f14c 120-121,130,132-136,138,140-141,170
+site/index.html
+  s_da5b0eea974f7f::t_69bbcf35d4f14c 197-198
+site/night.js
+  s_da5b0eea974f7f::t_69bbcf35d4f14c 2-3,7,16-17,44-45,60-64,67
+  s_da5b0eea974f7f::t_e810d4f9178d75 72
+README.md
+  s_da5b0eea974f7f::t_69bbcf35d4f14c 15-16
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "da7825ce6579a140114844a025ff7a44ceb15f45",
+  "prompts": {},
+  "sessions": {
+    "s_da5b0eea974f7f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e67e7266-e84f-4adb-a65b-ff70215edba6",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "syntaxval <29269124+syntaxval@users.noreply.github.com>"
+    }
+  }
+}
