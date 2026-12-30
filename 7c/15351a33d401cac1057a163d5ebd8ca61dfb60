@@ -1,0 +1,51 @@
+site/hall.js
+  s_da5b0eea974f7f::t_f692485cd9c63f 5,28-29,65,73,78,83,85,88,100,106
+site/link.js
+  s_da5b0eea974f7f::t_f692485cd9c63f 2,7-8
+  s_da5b0eea974f7f::t_c88592559f3f9a 18
+worker/index.js
+  s_da5b0eea974f7f::t_f692485cd9c63f 20,71,76
+site/night.js
+  s_da5b0eea974f7f::t_f692485cd9c63f 1-99
+migrations/0004_mutants.sql
+  s_da5b0eea974f7f::t_f692485cd9c63f 1
+site/index.html
+  s_da5b0eea974f7f::t_63993374e0a724 116,172
+  s_da5b0eea974f7f::t_d6ac9fcbd41320 138-139,167-171,173-174,179,207
+site/names.js
+  s_da5b0eea974f7f::t_f692485cd9c63f 44,46
+  s_da5b0eea974f7f::t_a8191db5b61034 47
+site/creature.js
+  s_da5b0eea974f7f::t_8338a7077a2f0d 92,168,177,182
+  s_da5b0eea974f7f::t_f9b93930418158 94
+  s_da5b0eea974f7f::t_f692485cd9c63f 5,90,169,174
+site/weird.js
+  s_da5b0eea974f7f::t_8338a7077a2f0d 51,53
+  s_da5b0eea974f7f::t_f692485cd9c63f 4
+site/animals.js
+  s_da5b0eea974f7f::t_8338a7077a2f0d 83
+  s_da5b0eea974f7f::t_b888c36748cc85 440
+  s_da5b0eea974f7f::t_f692485cd9c63f 6
+site/game.js
+  s_da5b0eea974f7f::t_d6ac9fcbd41320 8,12-13,27,50-59,67-69,75,77,88,90,180,219,439,448-449,451,457-458,462-463,465,517,569,736,762,773,835-836,880,942-943,971-972,999,1002-1003,1008,1094,1105,1117,1151,1221-1229,1231,1239,1247-1252
+README.md
+  s_da5b0eea974f7f::t_c88592559f3f9a 15-16,73
+site/noises.js
+  s_da5b0eea974f7f::t_f692485cd9c63f 220-229,231-233,237
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7c15351a33d401cac1057a163d5ebd8ca61dfb60",
+  "prompts": {},
+  "sessions": {
+    "s_da5b0eea974f7f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e67e7266-e84f-4adb-a65b-ff70215edba6",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "syntaxval <29269124+syntaxval@users.noreply.github.com>"
+    }
+  }
+}
