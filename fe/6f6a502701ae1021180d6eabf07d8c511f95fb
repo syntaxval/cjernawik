@@ -1,0 +1,29 @@
+site/index.html
+  s_da5b0eea974f7f::t_6942848f3f5fa5 126,137,139,167,173
+  s_da5b0eea974f7f::t_0780ef3e715e86 7
+README.md
+  s_da5b0eea974f7f::t_2717635fbee7ff 11,15
+site/names.js
+  s_da5b0eea974f7f::t_8752231449d6d3 47
+  s_da5b0eea974f7f::t_6942848f3f5fa5 36-46,48-58
+site/hall.js
+  s_da5b0eea974f7f::t_6942848f3f5fa5 5,105-106
+site/game.js
+  s_da5b0eea974f7f::t_6942848f3f5fa5 12,96,98-99,196,204,292,341,346,423,449,472,758,764,811-812,814-815,817-824,856-857,859,1073
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "fe6f6a502701ae1021180d6eabf07d8c511f95fb",
+  "prompts": {},
+  "sessions": {
+    "s_da5b0eea974f7f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e67e7266-e84f-4adb-a65b-ff70215edba6",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "syntaxval <29269124+syntaxval@users.noreply.github.com>"
+    }
+  }
+}
