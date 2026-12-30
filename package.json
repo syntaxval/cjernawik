@@ -1,11 +1,13 @@
 {
   "name": "cjernawik",
   "private": true,
+  "license": "Apache-2.0",
   "type": "module",
   "scripts": {
     "db:local": "wrangler d1 migrations apply cjernawik --local",
     "db:live": "wrangler d1 migrations apply cjernawik --remote",
     "dev": "node dev.js",
+    "test": "node --test",
     "deploy": "wrangler deploy -c rooms/wrangler.jsonc && wrangler pages deploy --branch main"
   },
   "devDependencies": {
