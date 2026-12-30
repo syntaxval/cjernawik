@@ -1170,6 +1170,7 @@ async function copyRoom() {
 if (ROOM) {
   document.body.classList.add("room");
   $("room").hidden = false; $("together").hidden = true; $("room-link").textContent = roomLink(ROOM).replace(/^https?:\/\//, ""); $("go").firstChild.textContent = "Wchodzę";
+  $("what").target = "_blank"; // Reading about the game must not lead out of the room.
   $("copy-room").onclick = async () => { if (await copyRoom()) { $("copy-room").firstChild.textContent = "Skopiowany"; setTimeout(() => { $("copy-room").firstChild.textContent = "Skopiuj link"; }, 1500); } };
   // The way back in the browser still leads to the room.
   $("alone").onclick = $("exit").onclick = () => { location.href = location.pathname; };

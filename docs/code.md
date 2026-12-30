@@ -11,5 +11,6 @@ This is for changing the game. It also says what breaks if you change it.
 - `site/link.js` writes and reads the links. A new way of drawing needs its own number there, so that old links keep their creatures.
 - `site/night.js` draws the night forms and the stars. A new mutation needs a name in `EXTRAS` and a drawing in `mutate`, and it changes which mutations the words get.
 - `site/world.js` holds the 30 creatures and who mates with whom. `site/evolution.js` holds the rules for kinds, and `site/sky.js` the calendar.
+- `site/bezsens.html` and `site/bezsens.js` are the page "Co to za bezsĘs?", which explains the game in Polish. [How it works](how-it-works.md) tells the same in English. If you change the numbers in `words.js`, `taste.js` or `world.js`, change them in both.
 - `site/v1/` to `site/v10/` are earlier versions, from when it was called Kleksy. They still run, at `/v1/` to `/v10/`.
 - `functions/` connects `/api/*` on Cloudflare Pages to `worker/`, which is the hall of fame API. `migrations/` is its D1 database.

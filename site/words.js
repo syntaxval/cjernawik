@@ -16,23 +16,24 @@ export const LONGEST = 9;
 const RUDE = /chuj|huj|kurw|pizd|jeb|cip|ciot|cwel|żyd|peda|dziwk|suk[ai]/;
 /** Polish spells some sounds in one way only: "ki" and not "ky", "szy" and not "szi". */
 const FIXES = [[/([kg])y/g, "$1i"], [/([kg])ę/g, "$1ę"], [/(sz|cz|rz|ż|ch|h|ł|r|d|t)i(?![aeouąęó])/g, "$1y"], [/([lj])y/g, "$1i"], [/([kg])e/g, "$1ie"], [/ł([lł])/g, "$1"], [/([^szcrd])\1/g, "$1"]];
-const spell = (word) => FIXES.reduce((w, [from, to]) => w.replace(from, to), word);
+export const spell = (word) => FIXES.reduce((w, [from, to]) => w.replace(from, to), word);
 
-function build() {
+/** The four pieces of a new word, before the spelling is put right: start, vowel, middle and ending. */
+export function draft() {
   const roll = Math.random(), isThick = roll < 0.4;
   let start = isThick ? pick(CLUSTERS) : roll < 0.55 ? pick(SOFT) : pick(STARTS);
   const vowel = pick(SOFT.includes(start) ? [..."uuaaoe"] : VOWELS);
   // "bu" becomes "bubu" now and then. Repeating a syllable is an old nursery trick.
   if (!isThick && start.length === 1 && chance(0.12)) start += vowel + start;
   // One hard cluster in a word is funny. Two are only hard to say.
-  return start + vowel + pick(isThick || chance(0.45) ? MIDDLES : THICK) + pick(ENDINGS);
+  return [start, vowel, pick(isThick || chance(0.45) ? MIDDLES : THICK), pick(ENDINGS)];
 }
 
 /** Good to say, and not too long. */
-const isFine = (word) => word.length >= 4 && word.length <= LONGEST && genes(word).length > 1 && !/[^aeiouyąęó]{5}|[aeouyąęó]{2}/.test(word) && !RUDE.test(word);
+export const isFine = (word) => word.length >= 4 && word.length <= LONGEST && genes(word).length > 1 && !/[^aeiouyąęó]{5}|[aeouyąęó]{2}/.test(word) && !RUDE.test(word);
 
 export function spawnWord() {
-  for (;;) { const word = spell(build()); if (isFine(word) && (word.length < 8 || word.length === 8 && chance(0.4))) return word; }
+  for (;;) { const word = spell(draft().join("")); if (isFine(word) && (word.length < 8 || word.length === 8 && chance(0.4))) return word; }
 }
 
 /** Splits a word into syllable-like genes. Each gene is also one segment of the body. */

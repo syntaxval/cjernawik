@@ -11,6 +11,8 @@
 
 <p align="center">
   <a href="https://cjernawik.pages.dev"><b>Play it</b></a> ·
+  <a href="#what-is-this-game"><b>What is this game?</b></a> ·
+  <a href="docs/how-it-works.md"><b>How it works inside</b></a> ·
   <a href="docs/rules.md"><b>The rules</b></a> ·
   <a href="docs/code.md"><b>The code</b></a>
 </p>
@@ -32,6 +34,14 @@
 <p align="center">
   <img src="docs/images/play.webp" alt="A goat called Urszula Mamka runs in with her name on a board. A hairy hand throws dynamite at her. Only two eyes, a moustache and a scrap of her coat are left, and then the next creature runs in." width="100%">
 </p>
+
+## What is this game?
+
+It is a game about words that sound Polish and mean nothing. Each one comes alive, runs onto a page from a maths notebook, makes a noise and holds up a board with its name.
+
+If it makes you laugh, put it in the jar. If it doesn't, a hairy hand throws something at it. Mate two of the ones in the jar and their children get a piece of each parent's word, head and legs. There is no goal and no score. The words only get sillier, because the game learns what you laugh at.
+
+The site has its own page about this in Polish, [Co to za bezsĘs?](https://cjernawik.pages.dev/bezsens), which means "What is this nonsense?". You can make words, grow a creature from your own name and try a mating there.
 
 ## What it does
 
@@ -57,6 +67,8 @@ Babies are spelled from their parents, so a child can have its mother's face on 
 
 - **Kru**zek and **Brzuno** made Krubrzuno.
 - **Brzu**no and Kru**zek** made Brzuzek.
+
+[How it works inside](docs/how-it-works.md) explains how the words are made and how the genetic algorithm learns your taste.
 
 Two parents of the same kind have babies one step up, from Protozoa to Invertebrata to Vertebrata. When more than half of your 30 creatures have moved up, a new era begins.
 
