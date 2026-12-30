@@ -17,7 +17,7 @@ function whoIs(request) {
 }
 
 const SELECT = `
-  SELECT l.id, l.word, l.look, l.drawing, l.mother, l.father, l.found_at AS foundAt, l.finder = ?1 AS isMine,
+  SELECT l.id, l.word, l.look, l.drawing, l.mutant, l.mother, l.father, l.found_at AS foundAt, l.finder = ?1 AS isMine,
     COALESCE(SUM(v.value = 1), 0) AS up, COALESCE(SUM(v.value = -1), 0) AS down,
     COALESCE(MAX(CASE WHEN v.voter = ?1 THEN v.value END), 0) AS myVote
   FROM legends l LEFT JOIN votes v ON v.legend = l.id`;
@@ -68,12 +68,12 @@ export default {
       return json({ legend: await DB.prepare(`${SELECT} WHERE l.id = ?2 GROUP BY l.id`).bind(voter, legend).first() }, 200, headers);
     }
 
-    const { word, look, mother = null, father = null } = body;
+    const { word, look, mother = null, father = null, mutant = false } = body;
     const isWord = (w) => typeof w === "string" && WORD.test(w);
     if (!isWord(word) || !LOOKS.includes(look) || ![mother, father].every((w) => w === null || isWord(w))) return json({ error: "To nie jest słowo kleksa." }, 400);
     // Whoever finds a word first keeps it. The finder's own vote comes with it.
     const [{ meta }] = await DB.batch([
-      DB.prepare("INSERT INTO legends (word, look, drawing, mother, father, finder, found_at) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (word) DO NOTHING").bind(word, look, DRAWING, mother, father, voter, Date.now()),
+      DB.prepare("INSERT INTO legends (word, look, drawing, mutant, mother, father, finder, found_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (word) DO NOTHING").bind(word, look, DRAWING, mutant === true ? 1 : 0, mother, father, voter, Date.now()),
       DB.prepare("INSERT INTO votes (legend, voter, value) SELECT id, ?1, 1 FROM legends WHERE word = ?2 AND finder = ?1 ON CONFLICT DO NOTHING").bind(voter, word),
     ]);
     const legend = await DB.prepare(`${SELECT} WHERE l.word = ?2 GROUP BY l.id`).bind(voter, word).first();

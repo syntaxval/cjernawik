@@ -217,13 +217,24 @@ export function letThemSpeak(on) {
   try { if (navigator.audioSession) navigator.audioSession.type = on ? "playback" : "auto"; } catch {}
 }
 
+/** A wolf far away, for the first moment of the night. */
+export function howl() {
+  if (!isLoud || !speakers()) return;
+  const t = audio.currentTime, o = audio.createOscillator(), v = audio.createGain(), wave = audio.createOscillator(), deep = audio.createGain();
+  o.type = "triangle"; o.frequency.setValueAtTime(260, t); o.frequency.exponentialRampToValueAtTime(610, t + 0.5); o.frequency.setValueAtTime(610, t + 1.1); o.frequency.exponentialRampToValueAtTime(230, t + 2);
+  wave.frequency.value = 5.5; deep.gain.value = 9; wave.connect(deep).connect(o.frequency);
+  v.gain.setValueAtTime(0.0001, t); v.gain.exponentialRampToValueAtTime(0.09, t + 0.35); v.gain.setValueAtTime(0.09, t + 1.2); v.gain.exponentialRampToValueAtTime(0.0005, t + 2);
+  o.connect(v).connect(audio.destination); for (const one of [o, wave]) { one.start(t); one.stop(t + 2.05); }
+}
+
 /** Plays the creature's own noise. `isDone()` tells when it is over, `loud()` how far the mouth is open. When muted, only the mouth moves. */
-export function call(c) {
-  const { wave, length, mouth } = c.noise ??= compose(c), began = clock(), gone = () => (clock() - began) / 1000;
+/** At night everyone is slower and deeper. */
+export function call(c, isNight = false) {
+  const { wave, length, mouth } = c.noise ??= compose(c), rate = isNight ? 0.68 : 1, began = clock(), gone = () => (clock() - began) / 1000 * rate;
   if (isLoud && speakers()) {
     hush();
     const buffer = audio.createBuffer(1, wave.length, RATE), source = audio.createBufferSource(), volume = audio.createGain();
-    buffer.copyToChannel(wave, 0); source.buffer = buffer; volume.gain.value = 0.5;
+    buffer.copyToChannel(wave, 0); source.buffer = buffer; source.playbackRate.value = rate; volume.gain.value = 0.5;
     source.connect(volume).connect(audio.destination); source.start();
     playing = { source, volume };
   }

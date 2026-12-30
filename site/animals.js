@@ -3,6 +3,7 @@
 // So a child can have a horse's face on somebody else's chicken legs.
 import { hash, rng, noise } from "./creature.js";
 import { dribble } from "./weird.js";
+import { nightEye } from "./night.js";
 import { fate } from "./sha256.js";
 import { dress, wear, blemishes, sparkle } from "./props.js";
 
@@ -79,6 +80,7 @@ export const both = (g, draw) => { for (const s of [1, -1]) { g.save(); g.scale(
 
 function eyeball(g, h, i, x, y, r, p, { lashes, goat, tint = PAPER, lid = h.lid } = {}) {
   r *= h.eyes[i] * (1 + (p.pop ?? 0) * 0.25);
+  if (p.burn && p.blink <= 0.5) return nightEye(g, x, y, r, x + (p.look[0] * 0.5 + h.drift[i]) * r * 0.5, y + p.look[1] * 0.5 * r, p.burn);
   if (p.blink > 0.5) lid = 1;
   oval(g, x, y, r, r, tint);
   const k = r * 0.4 * (1 - (p.pop ?? 0) * 0.3), dx = p.look[0] * 0.5 + h.drift[i], dy = p.look[1] * 0.5 + (i ? 0.2 : -0.1), far = Math.max(1, Math.hypot(dx, dy)), px = x + dx / far * (r - k) * 0.85, py = y + dy / far * (r - k) * 0.85;
@@ -435,7 +437,7 @@ const sheet = document.createElement("canvas");
 /** Puts the drawn parts behind and in front of the ink torso that is already on the canvas. */
 export function drawAnimal(c, N, unit, pose) {
   const a = c.animal, p = { look: [0, 0], open: 0, blink: 0, ...pose }, { phase, stride } = p, h = a.face;
-  if (sheet.width !== N) sheet.width = sheet.height = N;
+  if (sheet.height !== N) sheet.width = sheet.height = N;
   const g = sheet.getContext("2d");
   g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, N, N); g.save();
   g.setTransform(unit, 0, 0, unit, N / 2, N / 2); g.lineCap = g.lineJoin = "round";

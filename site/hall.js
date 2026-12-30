@@ -2,7 +2,7 @@
 import { grow, paint } from "./creature.js";
 import { call as makeNoise } from "./noises.js";
 import { linkTo, copyLink } from "./link.js";
-import { fullName, nameTag, origin } from "./names.js";
+import { fullName, nameTag, origin, mutantTitle } from "./names.js";
 
 const $ = (id) => document.getElementById(id);
 const legends = new Map(); // by word
@@ -25,8 +25,8 @@ export const hall = {
   async load() { const { legends: all } = await call(""); legends.clear(); for (const l of all) legends.set(l.word, l); count(); },
 
   /** Saves a word forever. If someone was first, it returns theirs. */
-  async remember(word, look, parents) {
-    const { legend, isNew } = await call("", "POST", { word, look, mother: parents?.[0], father: parents?.[1] });
+  async remember(word, look, parents, isMutant) {
+    const { legend, isNew } = await call("", "POST", { word, look, mother: parents?.[0], father: parents?.[1], mutant: isMutant });
     legends.set(word, legend); count();
     return { legend, isNew };
   },
@@ -62,7 +62,7 @@ function animate(time) {
     p.phase += dt * 6;
     const talks = p.noise && !p.noise.isDone();
     p.open += ((talks ? p.noise.loud() : 0) - p.open) * Math.min(1, dt * 22);
-    paint(p.c, p.size, { phase: p.phase, stride: 0.2, open: p.open, pop: talks ? 0.7 : 0, look: [Math.sin(p.phase * 0.2) * 0.4, 0] });
+    paint(p.c, p.size, { phase: p.phase, stride: 0.2, open: p.open, pop: talks ? 0.7 : 0, look: [Math.sin(p.phase * 0.2) * 0.4, 0], isMutant: p.isMutant });
     if (!talks && !p.isHovered && p.open < 0.03) moving.delete(p);
   }
   if (moving.size) requestAnimationFrame(animate);
@@ -70,22 +70,22 @@ function animate(time) {
 const move = (p) => { if (!moving.size) { lastTime = performance.now(); requestAnimationFrame(animate); } moving.add(p); };
 
 /** An oval photo in a gold frame. */
-export function portrait(word, look, size = 340, drawing) {
+export function portrait(word, look, size = 340, drawing, isMutant = false) {
   const c = grow(word, look, drawing), frame = el("span", "oval");
   // The crazy ones are drawn with more room around them, so they need more zoom.
   frame.style.setProperty("--zoom", c.extent / 1.16);
   frame.append(c.canvas);
-  return { c, frame, size, phase: 5, open: 0 };
+  return { c, frame, size, isMutant, phase: 5, open: 0 };
 }
 
 function card(legend, place) {
   const item = el("li", order === "best" && place < 3 ? `card star star${place + 1}` : "card");
-  const p = portrait(legend.word, legend.look, 340, legend.drawing), photo = el("button", "photo");
+  const p = portrait(legend.word, legend.look, 340, legend.drawing, Boolean(legend.mutant)), photo = el("button", "photo");
   photo.append(p.frame); photo.setAttribute("aria-label", `Odgłos: ${fullName(legend.word)}`);
-  photo.onclick = () => { p.noise = makeNoise(p.c); move(p); };
+  photo.onclick = () => { p.noise = makeNoise(p.c, p.isMutant); move(p); };
   photo.onpointerenter = () => { p.isHovered = true; move(p); };
   photo.onpointerleave = () => { p.isHovered = false; };
-  item.wake = () => paint(p.c, p.size, { phase: 5, stride: 0.2, look: [0, 0] });
+  item.wake = () => paint(p.c, p.size, { phase: 5, stride: 0.2, look: [0, 0], isMutant: p.isMutant });
   seen.observe(item);
 
   const day = new Date(legend.foundAt).toLocaleDateString("pl-PL");
@@ -97,12 +97,13 @@ function card(legend, place) {
     try { Object.assign(legend, (await call(`/${legend.id}/vote`, "PUT", { value: legend.myVote === value ? 0 : value })).legend); show(); $("hall-note").textContent = ""; } catch (error) { $("hall-note").textContent = error.message; }
   };
   up.onclick = () => cast(1); down.onclick = () => cast(-1);
-  link.onclick = () => copyLink(link, linkTo(legend.word, legend.look, legend.drawing));
+  link.onclick = () => copyLink(link, linkTo(legend.word, legend.look, legend.drawing, Boolean(legend.mutant)));
   show();
   votes.append(up, score, down, link);
   const name = el("strong"); name.append(nameTag(legend.word));
   item.append(photo, name, el("span", "meta", `nr ${legend.id}, ${day}${legend.isMine ? ", twój" : ""}`));
   const from = legend.mother && legend.father && origin(legend.word, [legend.mother, legend.father]);
+  if (legend.mutant) item.append(el("span", "meta", mutantTitle(legend.word)));
   if (from) item.append(el("span", "meta", from));
   item.append(votes);
   return item;

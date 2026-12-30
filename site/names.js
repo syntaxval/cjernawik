@@ -41,9 +41,10 @@ export function origin(word, parents) {
   return mother ? `z domu ${lastName(mother)}` : "";
 }
 const strong = (text) => { const tag = document.createElement("b"); tag.textContent = text; return tag; };
+export const mutantTitle = (word) => `${person(word).isWoman ? "mutantka" : "mutant"} ze Spychowa`;
 /** Who took the place of `gone`, as pieces for the page. "Po kądzieli" is the mother's side and "po mieczu" the father's. */
-export function heirLine(gone, baby, parents) {
-  const mother = parent(parents, true), father = parent(parents, false), line = [`Na ${person(gone).isWoman ? "jej" : "jego"} miejsce ${person(baby).isWoman ? "wlazła" : "wlazł"} `, strong(fullName(baby))];
+export function heirLine(gone, baby, parents, isMutant) {
+  const mother = parent(parents, true), father = parent(parents, false), line = [`Na ${person(gone).isWoman ? "jej" : "jego"} miejsce ${person(baby).isWoman ? "wlazła" : "wlazł"} ${isMutant ? `${mutantTitle(baby)}, ` : ""}`, strong(fullName(baby))];
   if (mother && father) line.push(", po\u00a0kądzieli z\u00a0domu ", strong(lastName(mother)), ", a\u00a0po\u00a0mieczu ", strong(lastName(father)));
   return [...line, "."];
 }

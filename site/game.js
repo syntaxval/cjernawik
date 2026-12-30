@@ -5,11 +5,12 @@ import { level, ERAS, FIRSTS, LADDER } from "./evolution.js";
 import { DAY, date, darkness, drawSky } from "./sky.js";
 import { showWord } from "./letters.js";
 import { reach, boardSize, drawHolder, drawBoard } from "./sign.js";
-import { call, speakers, letThemSpeak, hold } from "./noises.js";
+import { call, howl, speakers, letThemSpeak, hold } from "./noises.js";
 import { WEAPONS, pickWeapon, drawHand, drawBomb, drawRemains, explode, whoosh, hiss, bang } from "./boom.js";
 import { drawCarpet, drawCrown, throwConfetti, drawConfetti, topOf, beat, boing } from "./parade.js";
 import { poem } from "./poem.js";
-import { person, lastName, fullName, nameTag, origin, heirLine, markNames } from "./names.js";
+import { person, lastName, fullName, nameTag, origin, mutantTitle, heirLine, markNames } from "./names.js";
+import { starTile } from "./night.js";
 import { hall, portrait } from "./hall.js";
 import { readLink } from "./link.js";
 import { readRoom, roomLink, newRoom, openRoom, openLobby } from "./net.js";
@@ -23,7 +24,7 @@ const ease = (t) => 1 - (1 - t) ** 3;
 const isCalm = matchMedia("(prefers-reduced-motion: reduce)");
 const JAR_LIMIT = 8;
 const SAVE = "cjernawik-jar", SAVE_TAPE = "cjernawik-tape", SAVE_PARENTS = "cjernawik-parents", SAVE_SOUND = "cjernawik-sound";
-const SAVE_LOOKS = "cjernawik-looks", SAVE_TIME = "cjernawik-time", SAVE_WORLD = "cjernawik-world", SAVE_TASTE = "cjernawik-taste";
+const SAVE_LOOKS = "cjernawik-looks", SAVE_TIME = "cjernawik-time", SAVE_WORLD = "cjernawik-world", SAVE_TASTE = "cjernawik-taste", SAVE_MUTANTS = "cjernawik-mutants";
 // The game used to be called Kleksy. Its jar and tape move in, and the old versions keep their own.
 try { for (const key of [SAVE, SAVE_TAPE, SAVE_PARENTS, SAVE_SOUND]) { const old = localStorage.getItem(key.replace("cjernawik", "kleksy")); if (old !== null && localStorage.getItem(key) === null) localStorage.setItem(key, old); } } catch {}
 // In a room the world belongs to everyone there, so nothing of it touches the saved game of this browser.
@@ -46,6 +47,16 @@ function rememberLook(word, look) {
   try { store.setItem(SAVE_LOOKS, JSON.stringify(looks)); } catch {}
 }
 
+// Born at night, so they keep their night face by day.
+let mutants = new Set();
+try { mutants = new Set(JSON.parse(store.getItem(SAVE_MUTANTS)) ?? []); } catch {}
+const isMutant = (word) => mutants.has(word) || Boolean(hall.get(word)?.mutant);
+function rememberMutants(words) {
+  for (const word of words) mutants.add(word);
+  mutants = new Set([...mutants].slice(-200));
+  try { store.setItem(SAVE_MUTANTS, JSON.stringify([...mutants])); } catch {}
+}
+
 // --- the calendar ---
 // It counts only while the game runs. `era` is the kind that more than half of the world has reached, and it never goes back.
 // `quiet` counts the creatures that came by since the last night mating.
@@ -53,13 +64,17 @@ let age = 0, era = 0, savedAt = 0, quiet = 0;
 try { const saved = JSON.parse(store.getItem(SAVE_TIME)); if (Number.isFinite(saved?.age)) { age = savedAt = saved.age; era = ERAS[saved.era] ? saved.era : 0; quiet = saved.quiet || 0; } } catch {}
 function saveTime() { savedAt = age; try { store.setItem(SAVE_TIME, JSON.stringify({ age, era, quiet })); } catch {} }
 let shownDate, shownMany;
+/** The hours in which creatures have their night face. */
+const isNightNow = () => darkness(age) > 0.5;
+for (const [i, count] of [90, 60].entries()) $("night").children[i].style.backgroundImage = starTile(count);
 function showDate() {
   const { day, weekday } = date(age), next = Math.min(era + 1, ERAS.length - 1), many = world.count(next), text = `${day} ${era} ${many}`;
   drawSky($("sky"), age);
   const dark = darkness(age), mix = (from, to) => Math.round(from + (to - from) * dark);
   document.body.style.backgroundColor = `rgb(${mix(251, 221)} ${mix(252, 226)} ${mix(248, 243)})`;
+  $("night").style.setProperty("--dark", dark.toFixed(3)); document.body.classList.toggle("night", hasStarted && dark > 0.5);
   if (text === shownDate) return;
-  $("day").textContent = `Dzień ${day}`; $("weekday").textContent = `, ${weekday}`; $("era").textContent = ERAS[era].name; $("era").title = ERAS[era].latin;
+  $("day").textContent = `Dzień ${day}`; $("weekday").textContent = weekday; $("era").textContent = ERAS[era].name; $("era").title = ERAS[era].latin;
   // A new era needs more than half of the world. After the last one there is nothing left to count.
   const goal = Math.floor(SIZE / 2) + 1;
   $("progress").hidden = next === era; $("many").textContent = `${Math.min(many, goal)} z ${goal} ${ERAS[next].name.slice(4)}`; $("progress").style.setProperty("--done", Math.min(1, many / goal));
@@ -70,8 +85,9 @@ function showDate() {
 }
 function passTime(dt) {
   if (hasStarted && winding === null && $("story").hidden) {
-    const wasNight = date(age).isNight;
+    const wasNight = date(age).isNight, wasDark = isNightNow();
     age += dt;
+    if (!wasDark && isNightNow()) howl();
     if (!wasNight && date(age).isNight && !story && net.isHost && quiet >= QUIET && Math.random() < 0.5) mateAtNight();
   }
   if (age - savedAt > 3) saveTime();
@@ -161,7 +177,7 @@ function tick() {
 
 /** The creature makes its own noise. Reading the word aloud is up to you. */
 function say(a, isCut = () => false) {
-  const noise = call(a.c);
+  const noise = call(a.c, isDark(a));
   a.talking = noise;
   if (a.c.drools) spray(a);
   return until((gone) => isCut() || a.caught && !a.swims || noise.isDone() || gone > 5).then(() => { if (a.talking === noise) a.talking = false; });
@@ -200,7 +216,7 @@ function caption(words = "", note = "", creature) {
   showDeeds();
   const people = [words].flat().filter(Boolean);
   $("words").classList.toggle("couple", people.length > 1);
-  showWord($("name"), people.map(fullName).join(" + "), creature?.c.inks[0], [0, 3]); $("note").textContent = note;
+  showWord($("name"), people.map(fullName).join(" + "), creature?.c.inks[0], [0, 3]); $("note").textContent = note; $("note").classList.toggle("mutant", Boolean(creature && isMutant(creature.word)));
   mourned = undefined; $("heir").replaceChildren();
   placeWords();
 }
@@ -420,7 +436,7 @@ if (world.isNew) { // Whoever was in the jar moves in, and the calendar starts f
   age = 0; era = world.era(); saveTime(); saveWorld();
 }
 function saveWorld() { try { store.setItem(SAVE_WORLD, JSON.stringify(world.save())); } catch {} }
-const family = (word) => origin(word, parentsOf[word]);
+const family = (word) => [isMutant(word) && mutantTitle(word), origin(word, parentsOf[word])].filter(Boolean).join(", ");
 /** Whoever is on the page, in the jar or being looked at. They have no time for love. */
 const busyWords = () => [...inJar, ...actors, ...(named ? [named] : [])].map((a) => a.word);
 
@@ -429,21 +445,24 @@ function haveBabies(a, b) {
   const looksBefore = [a, b].map((w) => [w, lookOf(w)]), highest = Math.max(...world.people.map((p) => level(p.look))), { babies, look } = world.mate(a, b);
   for (const [word, was] of [...looksBefore, ...babies.map((w) => [w, look])]) rememberLook(word, was);
   for (const word of babies) rememberParents(word, a, b);
+  const isCursed = isNightNow();
+  if (isCursed) rememberMutants(babies);
   saveWorld();
-  return { babies, look, isFirst: level(look) > highest, step: level(look) };
+  return { babies, look, isCursed, isFirst: level(look) > highest, step: level(look) };
 }
 function mateAtNight() {
   const couple = world.couple(busyWords());
   if (!couple) return;
   quiet = 0;
-  const parents = couple.map((word) => ({ word, look: lookOf(word) })), { babies } = haveBabies(...couple);
-  story = { parents, babies: babies.map((word) => ({ word, look: lookOf(word) })), stanzas: poem(couple, babies) };
+  const parents = couple.map((word) => ({ word, look: lookOf(word) })), { babies, isCursed } = haveBabies(...couple);
+  story = { parents, babies: babies.map((word) => ({ word, look: lookOf(word) })), stanzas: poem(couple, babies), isCursed };
 }
 /** The night porter's poem about it, once the stage is free. Nobody new comes and the calendar stops until you have read it. */
 async function tellStory() {
-  const { parents, babies, stanzas } = story;
+  const { parents, babies, stanzas, isCursed } = story;
+  $("cursed").hidden = !isCursed;
   if (net.isHost) announce("story", { story });
-  const portraits = (people, size) => people.map(({ word, look }) => { const c = grow(word, look), side = document.createElement("figure"), name = document.createElement("figcaption"); paint(c, size * 2, { phase: 5, stride: 0.2, pop: 0.6, look: [0, 0] }); c.canvas.style.width = `${size}px`; name.append(nameTag(word)); side.append(c.canvas, name); return side; });
+  const portraits = (people, size) => people.map(({ word, look }) => { const c = grow(word, look), side = document.createElement("figure"), name = document.createElement("figcaption"); paint(c, size * 2, { phase: 5, stride: 0.2, pop: 0.6, look: [0, 0], isNight: true, isMutant: isMutant(word) }); c.canvas.style.width = `${size}px`; name.append(nameTag(word)); side.append(c.canvas, name); return side; });
   let i = 0;
   $("story-title").replaceChildren(nameTag(babies[0].word), " i ", nameTag(babies[1].word));
   $("poem").replaceChildren(...stanzas.map((lines) => { const p = document.createElement("p"); p.append(...lines.map((text) => { const line = document.createElement("span"); line.append(...markNames(text, parents.map((p) => p.word), babies.map((p) => p.word))); line.style.animationDelay = `${0.5 + i++ * 0.35}s`; return line; })); return p; }));
@@ -495,7 +514,7 @@ function record(word) {
 }
 function makeFrame(word) {
   const item = document.createElement("li"), button = document.createElement("button"), name = document.createElement("span"), c = growNow(word);
-  paint(c, 132, { phase: 5, stride: 0.2, look: [0, 0] });
+  paint(c, 132, { phase: 5, stride: 0.2, look: [0, 0], isMutant: isMutant(word) });
   name.textContent = lastName(word); button.title = fullName(word);
   button.append(c.canvas, name);
   button.onclick = () => { windTo([...$("film").children].indexOf(item)); button.blur(); };
@@ -547,7 +566,7 @@ $("frozen").onclick = () => act({ do: "freeze", on: false });
 function wipe() {
   hasStarted = false; // Nothing may be saved any more.
   try {
-    for (const key of [SAVE_LOOKS, SAVE_TIME, SAVE_WORLD, SAVE_TASTE]) localStorage.removeItem(key);
+    for (const key of [SAVE_LOOKS, SAVE_TIME, SAVE_WORLD, SAVE_TASTE, SAVE_MUTANTS]) localStorage.removeItem(key);
     // These stay as empty ones. If they were missing, the jar and tape from Kleksy would move in again.
     for (const [key, empty] of [[SAVE, "[]"], [SAVE_TAPE, "[]"], [SAVE_PARENTS, "{}"]]) localStorage.setItem(key, empty);
   } catch {}
@@ -714,7 +733,7 @@ async function meet([a, b]) {
     if (net.isOn) net.send({ t: "do", do: "outcome", ...result, state: { world: world.save() } });
   } else {
     applyState(result.state);
-    if (result.isYes) { for (const [word, was] of [...looksBefore, ...result.babies.map((w) => [w, result.look])]) rememberLook(word, was); for (const word of result.babies) rememberParents(word, a.word, b.word); }
+    if (result.isYes) { for (const [word, was] of [...looksBefore, ...result.babies.map((w) => [w, result.look])]) rememberLook(word, was); for (const word of result.babies) rememberParents(word, a.word, b.word); if (result.isCursed) rememberMutants(result.babies); }
   }
   const { yes, no, isTie, isYes } = result;
   if (net.isOn && yes + no) { showVotes(undefined, result); await wait(2.2); }
@@ -740,7 +759,7 @@ function passAway(a) {
   tween(1.3, (t) => { a.x = x + way * t * 160 + Math.sin(t * 12) * 14; a.y = y - ease(t) * H * 0.5; a.scale = Math.max(1, scale * (1 - t)); a.angle = way * t * 2; }).then(() => actors.delete(a));
 }
 
-async function procreate(a, b, { babies, isFirst, step }) {
+async function procreate(a, b, { babies, isFirst, step, isCursed }) {
   const ax = a.x, bx = b.x, y = (a.y + b.y) / 2;
   await tween(0.3, (t) => { a.x = ax - 50 * ease(t); b.x = bx + 50 * ease(t); });
   await tween(0.16, (t) => { a.x = ax - 50 + (W / 2 - ax + 50) * t * t; b.x = bx + 50 + (W / 2 - bx - 50) * t * t; });
@@ -751,6 +770,7 @@ async function procreate(a, b, { babies, isFirst, step }) {
   for (const one of [a, b]) { inJar.splice(inJar.indexOf(one), 1); passAway(one); }
   save();
   pair = undefined; // The stage belongs to the babies now.
+  if (isCursed) { shout("Mutanci ze Spychowa!", [60, 130, 20], 3.2); howl(); }
   for (const [i, word] of babies.entries()) {
     const way = i ? 1 : -1, child = actor(word, { x: W / 2, y, scale: 1, speed: 3, stride: 0.2, wild: true, facing: way }), grown = fit(child);
     record(word); splat(1.2);
@@ -812,7 +832,8 @@ const heirs = new Map();
 function moveIn(heir, gone) {
   rememberLook(heir.baby, heir.look);
   if (heir.parents.length === 2) rememberParents(heir.baby, ...heir.parents);
-  heirs.set(gone, heirLine(gone, heir.baby, heir.parents)); showHeir(gone);
+  if (heir.isCursed) rememberMutants([heir.baby]);
+  heirs.set(gone, heirLine(gone, heir.baby, heir.parents, heir.isCursed)); showHeir(gone);
 }
 /** Under the last joke, or in the corner when the page is about someone else. In a room the news may come before the blast. */
 function showHeir(gone) {
@@ -856,7 +877,7 @@ async function bomb(a, kind = forced ?? pickWeapon(lastWeapon)) {
   if (a === named || a === runner && !pair && !meeting) caption("", pick(WEAPONS[b.kind].says).replace("mu|jej", person(a.word).isWoman ? "jej" : "mu")), mourned = a.word;
   showHeir(a.word);
   // In a room the host decides who is born, and the others hear about it.
-  if (net.isHost) { const heir = world.blast(a.word); if (heir) moveIn(heir, a.word); if (net.isOn) net.send({ t: "do", do: "heir", word: a.word, heir, state: { world: world.save() } }); }
+  if (net.isHost) { const heir = world.blast(a.word); if (heir) heir.isCursed = heir.parents.length === 2 && isNightNow(); if (heir) moveIn(heir, a.word); if (net.isOn) net.send({ t: "do", do: "heir", word: a.word, heir, state: { world: world.save() } }); }
   saveWorld(); markTape();
   Object.assign(hand, { x: ex, y: ey, turn: 0, pose: "thumb" }); bombs.add(b); b.isSpent = true;
   await move({ x: ex, y: H - reach * 0.55, turn: 0 }, 0.25, ease); await wait(0.6); await move({ x: ex, y: ey + 40, turn: 0 }, 0.25);
@@ -918,8 +939,8 @@ async function remember() {
   if (hall.has(word)) return hall.open(word);
   if (act({ do: "hold", word }) === false) return;
   try {
-    const { legend: { id, look, drawing }, isNew } = await hall.remember(word, lookOf(word), parentsOf[word]);
-    act({ do: "legend", word, isNew, legend: { word, id, look, drawing } });
+    const { legend: { id, look, drawing, mutant }, isNew } = await hall.remember(word, lookOf(word), parentsOf[word], isMutant(word));
+    act({ do: "legend", word, isNew, legend: { word, id, look, drawing, mutant } });
   } catch (error) { act({ do: "failed", word, text: error.message }); }
 }
 let answer = () => {}; // Tells the ceremony what the hall said.
@@ -947,8 +968,8 @@ async function celebrate(word) {
 }
 /** A flash, a framed photo, and up it goes to the gallery. */
 async function hang({ word, look, id, drawing }) {
-  const p = portrait(word, look, 340, drawing), photo = document.createElement("div"), plate = document.createElement("b");
-  paint(p.c, p.size, { phase: 5, stride: 0.2, open: 0.3, pop: 0.6, look: [0, 0] });
+  const p = portrait(word, look, 340, drawing, isMutant(word)), photo = document.createElement("div"), plate = document.createElement("b");
+  paint(p.c, p.size, { phase: 5, stride: 0.2, open: 0.3, pop: 0.6, look: [0, 0], isMutant: p.isMutant });
   photo.className = "hanging"; plate.textContent = `nr ${id}`; photo.append(p.frame, plate);
   photo.style.top = `${stage(0.36)}px`;
   document.body.append(photo);
@@ -975,16 +996,16 @@ addEventListener("resize", () => {
 
 // --- a link to one creature ---
 /** The creature from the address runs in and stays, with nothing else on the page. */
-async function showcase({ word, look, drawing }) {
+async function showcase({ word, look, drawing, isMutant: isCursed }) {
   isShowcase = true; document.body.classList.add("showcase"); $("start").hidden = true; document.title = `${fullName(word)} | Ćjernawik`;
   // An old link has only the word. If it hangs in the hall, it looks the way it does there.
-  if (!look) { await hallIsHere; ({ look, drawing } = hall.get(word) ?? { look: "normal" }); }
-  const a = runner = actor(word, { isGuest: true, c: grow(word, look, drawing), stride: 1, speed: 36, running: 1, facing: 1 }), { one, latin } = ERAS[level(look)];
+  if (!look) { await hallIsHere; ({ look, drawing } = hall.get(word) ?? { look: "normal" }); isCursed = Boolean(hall.get(word)?.mutant); }
+  const a = runner = actor(word, { isGuest: true, isCursed, c: grow(word, look, drawing), stride: 1, speed: 36, running: 1, facing: 1 }), { one, latin } = ERAS[level(look)];
   Object.assign(a, fit(a)); a.x = -offPage(a);
   const from = a.x;
   await tween(0.55, (t) => { a.x = from + (W / 2 - from) * ease(t); });
   if (!isShowcase) return;
-  caption(word, `${one} (${latin})`, a);
+  caption(word, `${isCursed ? `${mutantTitle(word)}, ` : ""}${one} (${latin})`, a);
   await tween(0.25, (t) => { Object.assign(a, { stride: 0.15, speed: 5, pop: t, running: 1 - t, squash: 0.2 * Math.sin(t * Math.PI) }); });
   a.squash = 0;
   await say(a);
@@ -1070,7 +1091,7 @@ function perform(m) {
   else if (m.do === "vote" && Number.isInteger(m.n)) { if (ballot.n !== m.n) { if (m.n < ballot.n) return; ballot = { n: m.n, votes: new Map() }; } ballot.votes.set(m.from, Boolean(m.isYes)); }
   else if (m.do === "legend" && LADDER.includes(m.legend?.look) && isWord(m.legend.word) || m.do === "failed") answer(m);
   else if (m.do === "outcome" && m.isFromHost && !isMine) { if (!m.isYes || words(m.babies).length === 2 && LADDER.includes(m.look)) outcome = m; }
-  else if (m.do === "heir" && m.isFromHost && !isMine) { applyState(m.state); if (isWord(m.heir?.baby) && LADDER.includes(m.heir.look)) moveIn({ ...m.heir, parents: words(m.heir.parents) }, m.word); markTape(); }
+  else if (m.do === "heir" && m.isFromHost && !isMine) { applyState(m.state); if (isWord(m.heir?.baby) && LADDER.includes(m.heir.look)) moveIn({ ...m.heir, parents: words(m.heir.parents), isCursed: m.heir.isCursed === true }, m.word); markTape(); }
   // A hidden page draws nothing. It would do all of these at once when it comes back.
   else if (net.isOn && document.hidden) return;
   else if (m.do === "take") doTake(m.word);
@@ -1081,7 +1102,7 @@ function perform(m) {
 
 function getState() {
   const known = new Set([...tape.slice(-20), ...inJar.map((a) => a.word), ...world.people.map((p) => p.word)]), only = (all) => Object.fromEntries(Object.entries(all).filter(([word]) => known.has(word)));
-  return { world: world.save(), jar: inJar.map((a) => a.word), tape: tape.slice(-20), parents: only(parentsOf), looks: only(looks), age, era, quiet, queued };
+  return { world: world.save(), jar: inJar.map((a) => a.word), tape: tape.slice(-20), parents: only(parentsOf), looks: only(looks), mutants: [...mutants].filter((word) => known.has(word)), age, era, quiet, queued };
 }
 /** Takes over what the host sent. Parts that are missing or make no sense stay as they are. */
 function applyState(state) {
@@ -1093,6 +1114,7 @@ function applyState(state) {
   }
   if (state.looks) looks = { ...looks, ...Object.fromEntries(pairs(state.looks, (look) => LADDER.includes(look))) };
   if (state.parents) parentsOf = { ...parentsOf, ...Object.fromEntries(pairs(state.parents, (two) => words(two).length === 2)) };
+  if (state.mutants) rememberMutants(words(state.mutants));
   if (state.tape && words(state.tape).join() !== tape.slice(-20).join()) { tape = words(state.tape).slice(-TAPE_LIMIT); drawTape(); }
   if (Number.isFinite(state.age) && Math.abs(state.age - age) > 1.5) age = state.age;
   if (Number.isFinite(state.quiet)) quiet = state.quiet;
@@ -1126,7 +1148,7 @@ async function follow() {
     openJar(); await until(() => jarOpen === 1);
     pair = couple; caption(); await hook(pair); await meet(pair);
   } else if (next.kind === "story" && next.story?.parents?.every?.(isPerson) && next.story.babies?.every?.(isPerson) && Array.isArray(next.story.stanzas)) {
-    story = { parents: next.story.parents.slice(0, 2), babies: next.story.babies.slice(0, 2), stanzas: next.story.stanzas.slice(0, 6).map((lines) => (Array.isArray(lines) ? lines.slice(0, 10).map((line) => String(line).slice(0, 90)) : [])) };
+    story = { parents: next.story.parents.slice(0, 2), babies: next.story.babies.slice(0, 2), stanzas: next.story.stanzas.slice(0, 6).map((lines) => (Array.isArray(lines) ? lines.slice(0, 10).map((line) => String(line).slice(0, 90)) : [])), isCursed: next.story.isCursed === true };
     await tellStory();
   }
 }
@@ -1196,7 +1218,17 @@ function holdSign(a, dt, facing) {
   a.turning += ((Math.max(-0.2, Math.min(0.2, -speed * 0.0005)) - a.turn) * 90 - a.turning * 8) * dt; a.turn += a.turning * dt;
   return { word: a.word, font: fontOf(a, a.scale), unit: a.scale * a.c.size / 2.6, top: a.top + (a.crown ? 0.3 * a.crown.drop : 0), turn: Math.max(-0.35, Math.min(0.35, a.turn)) + sway, facing, hold: a.hold };
 }
+const isCursed = (a) => a.isCursed || isMutant(a.word), isDark = (a) => isCursed(a) || hasStarted && isNightNow();
+const CHANGE = 0.9; // seconds in which a creature jerks between its two faces
+function changeFace(a, dt) {
+  const wants = isDark(a);
+  a.isNight ??= wants;
+  if (a.isNight !== wants && !a.changing) { a.isNight = wants; a.changing = isCalm.matches ? 0 : CHANGE; if (!a.swims && a.changing) for (const ink of a.c.inks) burst(a.x, a.y, ink, 8, 150); }
+  a.changing = Math.max(0, (a.changing ?? 0) - dt);
+  return a.changing && Math.sin((CHANGE - a.changing) ** 1.5 * 34) < 0 ? !wants : wants;
+}
 function drawActor(a, dt) {
+  const isNight = changeFace(a, dt), shiver = a.changing ? Math.sin(a.changing * 60) * a.changing : 0;
   a.phase += a.speed * dt;
   a.open += ((a.doomed ? 1 : a.talking ? a.talking.loud() : 0) - a.open) * Math.min(1, dt * 22);
   if ((a.nextBlink -= dt) < -0.13) a.nextBlink = between(1.5, 5);
@@ -1204,7 +1236,7 @@ function drawActor(a, dt) {
   // Only animals have a front, and they are drawn looking right.
   const facing = a.c.animal && (a.swims ? a.vx || a.facing : a.facing) < 0 ? -1 : 1;
   // Creatures in the jar are repainted every third frame.
-  if (!a.swims || !a.painted || (frame + a.c.voice) % 3 === 0) { paint(a.c, size * dpr * (a.swims ? 0.7 : 1), { ...a, carries: a.hold > 0.5, look: [a.look[0] * facing, a.look[1]], blink: a.nextBlink < 0 ? 1 : 0 }); a.painted = true; }
+  if (!a.swims || !a.painted || (frame + a.c.voice) % 3 === 0) { paint(a.c, size * dpr * (a.swims ? 0.7 : 1), { ...a, carries: a.hold > 0.5, look: [a.look[0] * facing, a.look[1]], blink: a.nextBlink < 0 ? 1 : 0, isNight, isMutant: isNight && isCursed(a) }); a.painted = true; }
   const sign = a.c.animal && holdSign(a, dt, facing);
   g.save(); g.translate(a.x + (a.doomed ? between(-4, 4) : 0), a.y + (a.doomed ? between(-3, 3) : 0)); g.rotate(a.angle);
   if (a.glow > 0) {
@@ -1212,6 +1244,12 @@ function drawActor(a, dt) {
     light.addColorStop(0, `rgb(255 205 70 / ${0.85 * a.glow})`); light.addColorStop(1, "rgb(255 205 70 / 0)");
     g.fillStyle = light; g.beginPath(); g.arc(0, 0, r, 0, 7); g.fill();
   }
+  if (isNight && !a.swims) { // A cold light, so that dark legs do not get lost in the night.
+    const r = size * 0.6, light = g.createRadialGradient(0, 0, r * 0.15, 0, 0, r), color = isCursed(a) ? "150 255 90" : "225 232 255";
+    light.addColorStop(0, `rgb(${color} / .75)`); light.addColorStop(1, `rgb(${color} / 0)`);
+    g.fillStyle = light; g.beginPath(); g.arc(0, 0, r, 0, 7); g.fill();
+  }
+  if (shiver) g.transform(1 + shiver * 0.22, 0, shiver * 0.18, 1 - shiver * 0.22, 0, 0);
   if (a.running) gaits[a.c.gait]?.(a, a.running, size);
   if (a.squash) { const feet = size * 0.4; g.translate(0, feet); g.scale(1 + a.squash * 0.7, 1 - a.squash); g.translate(0, -feet); }
   if (sign && a.hold > 0.5) drawHolder(g, a.c, sign);

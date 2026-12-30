@@ -2,6 +2,7 @@
 import { genes } from "./words.js";
 import { makeWeird, inkHead, drawHead } from "./weird.js";
 import { makeAnimal, inkBody, drawAnimal } from "./animals.js";
+import { mutate, nightEye, glowOf } from "./night.js";
 
 const INKS = [[29, 49, 168], [184, 28, 58], [6, 110, 88], [98, 38, 146], [205, 112, 0], [24, 24, 34], [200, 30, 120], [0, 122, 160]];
 /** The newest way of drawing. Legends keep the one they were hung with. The worker has the same number. */
@@ -86,10 +87,11 @@ export function grow(word, look = "normal", drawing = DRAWING) {
 
 let amounts = new Float32Array(0), tails = new Float32Array(0);
 
-/** pose: phase (gait), stride (0..1), open (mouth 0..1), look [x, y], pop (eye bulge), blink */
+/** pose: phase (gait), stride (0..1), open (mouth 0..1), look [x, y], pop (eye bulge), blink, isNight and isMutant (the night form) */
 export function paint(c, size, pose) {
+  if (pose.isNight || pose.isMutant) pose = { ...pose, burn: glowOf(c, pose.isMutant) };
   const N = Math.min(540, Math.max(64, Math.round(size)));
-  if (c.canvas.width !== N) c.canvas.width = c.canvas.height = N;
+  if (c.canvas.height !== N) c.canvas.width = c.canvas.height = N;
   if (amounts.length < N * N) { amounts = new Float32Array(N * N); tails = new Float32Array(N * N); }
   amounts.fill(0, 0, N * N); tails.fill(0, 0, N * N);
   const unit = N / 2 / c.extent;
@@ -163,19 +165,21 @@ export function paint(c, size, pose) {
     d[i * 4 + 3] = 255 * cover;
   }
   g.putImageData(image, 0, 0);
-  if (c.animal) { drawAnimal(c, N, unit, pose); return c.canvas; }
+  const change = () => { if (pose.burn) mutate(c, N, unit, pose, (px, py) => px >= 0 && py >= 0 && px < N && py < N && amounts[py * N + px] > EDGE, hx); return c.canvas; };
+  if (c.animal) { drawAnimal(c, N, unit, pose); return change(); }
   g.save(); g.translate(N / 2, N / 2); g.scale(unit, unit);
   if (c.weird) drawHead(g, c, pose, hx);
   else { g.translate(hx, 0); drawFace(g, c, pose); }
   g.restore();
-  return c.canvas;
+  return change();
 }
 
-function drawFace(g, c, { open = 0, look = [0, 0], pop = 0, blink = 0 }) {
+function drawFace(g, c, { open = 0, look = [0, 0], pop = 0, blink = 0, burn }) {
   const dark = "#14141c", head = c.segments[0];
   g.lineCap = g.lineJoin = "round";
   for (const e of c.eyes) {
     const r = e.size * (1 + pop * 0.35);
+    if (burn && blink < 0.6) { nightEye(g, e.x, e.y, r, e.x + look[0] * r * 0.6, e.y + look[1] * r * 0.6, burn); continue; }
     g.fillStyle = PAPER; g.strokeStyle = dark; g.lineWidth = 0.014;
     g.beginPath(); g.ellipse(e.x, e.y, r, r * (1 - blink * 0.92), 0, 0, 7); g.fill(); g.stroke();
     if (blink > 0.6) continue;

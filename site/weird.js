@@ -1,6 +1,7 @@
 // The crazy look: a normal ink body with one of five ridiculous heads.
 // The head comes from the first syllable, so a child inherits it from whoever gave the front of its word.
 import { hash, rng } from "./creature.js";
+import { nightEye } from "./night.js";
 
 const DARK = "#14141c", PAPER = "#fbfcf8", THROAT = "#4a0a18", TONGUE = "#ec6f8b";
 const HEADS = ["snout", "snout", "snout", "trunk", "trunk", "frog", "frog", "frog", "gob", "balloon"];
@@ -47,8 +48,9 @@ export function inkHead(c, pose, add, chain, x) {
 const path = (g, draw, fill, line = 0.018) => { g.beginPath(); draw(); if (fill) { g.fillStyle = fill; g.fill(); } if (line) { g.lineWidth = line; g.stroke(); } };
 const oval = (g, x, y, rx, ry, fill, turn = 0, line) => path(g, () => g.ellipse(x, y, Math.max(0.001, rx), Math.max(0.001, ry), turn, 0, 7), fill, line);
 
-function eye(g, x, y, r, drift, { look, pop = 0, blink = 0 }, pupil = 0.38) {
+function eye(g, x, y, r, drift, { look, pop = 0, blink = 0, burn }, pupil = 0.38) {
   r *= 1 + pop * 0.3;
+  if (burn && blink <= 0.5) return nightEye(g, x, y, r, x + (look[0] * 0.5 + drift[0]) * r * 0.5, y + (look[1] * 0.5 + drift[1]) * r * 0.5, burn);
   g.strokeStyle = DARK;
   oval(g, x, y, r, blink > 0.5 ? r * 0.1 : r, PAPER, 0, 0.016);
   if (blink > 0.5) return;
